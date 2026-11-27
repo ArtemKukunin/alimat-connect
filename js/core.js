@@ -2,13 +2,16 @@
    У робочій версії остаточне рішення приймає база (RLS + RPC), тут — лише для інтерфейсу і демо. */
 (function () {
   const GLOBAL = ['admin_global', 'superadmin'];
-  const ROLES = ['worker', 'partner', 'leader', 'manager', 'coordinator', 'hr', 'admin_project', 'admin_global', 'superadmin'];
+  const GLOBAL_ = GLOBAL;
+  const ROLES = ['worker', 'partner', 'leader', 'manager', 'coordinator', 'hr', 'admin_project', 'director', 'owner', 'admin_global', 'superadmin'];
+  const OVERSEE = ['owner', ...GLOBAL_];
   const CATEGORIES = ['day_off', 'sick', 'vacation', 'housing', 'salary', 'complaint', 'newcomer_question'];
   const LEAVE = ['day_off', 'sick', 'vacation'];
   const NO_LIMIT = ['sick', 'newcomer_question'];
   const LIMIT_MS = 2 * 60 * 60 * 1000;
-  const FUNCTIONS = ['recruitment', 'legal', 'hr', 'coordination', 'marketing', 'office', 'production'];
-  const NOT_STAFF = ['worker', 'partner'];
+  const FUNCTIONS = ['recruitment', 'legal', 'legalization', 'hr', 'payroll', 'coordination', 'marketing', 'purchasing', 'development', 'office', 'transport', 'housing', 'production'];
+  const NOT_STAFF = ['worker', 'partner', 'former', 'candidate'];
+  const OUTSIDE = ['former', 'candidate'];
 
   function blockOf(p) {
     if (!p || !p.block_level || p.block_level === 'none') return 'none';
@@ -16,20 +19,23 @@
     return p.block_level;
   }
   const isGlobal = me => !!me && GLOBAL.includes(me.role) && blockOf(me) !== 'full';
+  const isOverseer = me => !!me && OVERSEE.includes(me.role) && blockOf(me) !== 'full';
   function myProjects(me) {
     if (!me) return [];
     const s = new Set(me.staff_projects || []);
     if (me.project_id) s.add(me.project_id);
+    if (me.role === 'director' && me.division_id && AL.st && AL.st.struct) AL.st.struct.projects.filter(p => p.division_id === me.division_id).forEach(p => s.add(p.id));
     return [...s];
   }
   const inProjects = (me, pid) => !!pid && myProjects(me).includes(pid);
 
   function canViewUser(me, t) {
     if (!me || blockOf(me) === 'full') return false;
-    if (t.id === me.id || GLOBAL.includes(me.role)) return true;
-    if (['admin_project', 'coordinator', 'hr'].includes(me.role)) return inProjects(me, t.project_id);
+    if (t.id === me.id || OVERSEE.includes(me.role)) return true;
+    if (OUTSIDE.includes(t.role)) return (['hr', 'admin_project', 'director'].includes(me.role) && inProjects(me, t.project_id || t.last_project_id)) || (['recruitment', 'hr'].includes(me.work_function) && !['partner', ...OUTSIDE].includes(me.role));
+    if (['admin_project', 'coordinator', 'hr', 'director'].includes(me.role)) return inProjects(me, t.project_id);
     if (me.role === 'manager') return t.project_id === me.project_id;
-    if (me.role === 'leader') return !!me.group_id && t.group_id === me.group_id;
+    if (me.role === 'leader') return !!t.group_id && (t.group_id === me.group_id || (AL.groupsLedBy ? AL.groupsLedBy(me).includes(t.group_id) : false));
     return false;
   }
 
@@ -45,9 +51,9 @@
 
   function canTarget(me, scope, pid, did, gid) {
     if (!me || blockOf(me) !== 'none') return false;
-    if (GLOBAL.includes(me.role)) return true;
+    if (OVERSEE.includes(me.role)) return true;
     if (scope === 'all') return false;
-    if (['coordinator', 'admin_project'].includes(me.role)) return inProjects(me, pid);
+    if (['coordinator', 'admin_project', 'director'].includes(me.role)) return inProjects(me, pid);
     if (me.role === 'manager') return pid === me.project_id;
     if (me.role === 'leader') return scope === 'group' && gid === me.group_id;
     return false;
@@ -56,9 +62,10 @@
   // Матриця видимості заявок
   function canSeeRequest(me, r, isOwner) {
     if (!me || blockOf(me) === 'full') return false;
-    if (isOwner || GLOBAL.includes(me.role)) return true;
+    if (isOwner || OVERSEE.includes(me.role)) return true;
     const inp = inProjects(me, r.project_id);
-    if (me.role === 'admin_project' && inp) return true;
+    if (r.category === 'return_to_work') return (['hr', 'admin_project', 'director'].includes(me.role) && inp) || ['recruitment', 'hr'].includes(me.work_function);
+    if (['admin_project', 'director'].includes(me.role) && inp) return true;
     if (LEAVE.includes(r.category)) {
       return (me.role === 'leader' && me.group_id === r.group_id) ||
         (me.role === 'manager' && me.project_id === r.project_id) ||
@@ -122,18 +129,22 @@
   }
 
   const can = {
-    post: me => ['leader', 'manager', 'coordinator', 'admin_project', ...GLOBAL].includes(me.role) && blockOf(me) === 'none',
-    task: me => ['leader', 'manager', 'coordinator', 'hr', 'admin_project', ...GLOBAL].includes(me.role) && blockOf(me) === 'none',
+    post: me => ['leader', 'manager', 'coordinator', 'hr', 'admin_project', 'director', 'owner', ...GLOBAL].includes(me.role) && blockOf(me) === 'none',
+    poll: me => ['leader', 'manager', 'coordinator', 'admin_project', 'director', 'owner', ...GLOBAL].includes(me.role) && blockOf(me) === 'none',
+    task: me => ['leader', 'manager', 'coordinator', 'hr', 'admin_project', 'director', ...GLOBAL].includes(me.role) && blockOf(me) === 'none',
     inbox: me => !NOT_STAFF.includes(me.role),
     people: me => !NOT_STAFF.includes(me.role),
-    requests: me => me.role !== 'partner',
+    requests: me => !['partner', 'former', 'candidate'].includes(me.role),
     createGuide: me => blockOf(me) === 'none' && (GLOBAL.includes(me.role) || (me.work_function === 'hr' && me.role !== 'partner')),
-    analytics: me => ['manager', 'coordinator', 'hr', 'admin_project', ...GLOBAL].includes(me.role),
+    analytics: me => ['manager', 'coordinator', 'hr', 'admin_project', 'director', 'owner', ...GLOBAL].includes(me.role),
     onboarding: me => ['coordinator', 'hr', 'admin_project', ...GLOBAL].includes(me.role),
     invites: me => ['coordinator', 'hr', 'admin_project', ...GLOBAL].includes(me.role),
-    structure: me => ['admin_project', ...GLOBAL].includes(me.role),
+    structure: me => ['admin_project', 'hr', 'director', 'owner', ...GLOBAL].includes(me.role),
+    build: (me, pid) => blockOf(me) === 'none' && (GLOBAL.includes(me.role) || (['admin_project', 'hr', 'director'].includes(me.role) && inProjects(me, pid))),
+    consentsAdmin: me => GLOBAL.includes(me.role),
+    consentReport: me => ['hr', 'admin_project', 'director', 'owner', ...GLOBAL].includes(me.role),
     audit: me => GLOBAL.includes(me.role),
-    pollResults: (me, p) => p.author_id === me.id || GLOBAL.includes(me.role) ||
+    pollResults: (me, p) => p.author_id === me.id || OVERSEE.includes(me.role) ||
       (['admin_project', 'coordinator', 'manager'].includes(me.role) && inProjects(me, p.project_id)),
   };
 
@@ -145,8 +156,8 @@
 
   window.AL = window.AL || {};
   Object.assign(window.AL, {
-    ROLES, CATEGORIES, LEAVE, NO_LIMIT, LIMIT_MS, GLOBAL, FUNCTIONS, canPersonalDocs,
-    blockOf, isGlobal, myProjects, inProjects, canViewUser, inAudience, canTarget, canSeeRequest,
+    ROLES, CATEGORIES, LEAVE, NO_LIMIT, LIMIT_MS, GLOBAL, OVERSEE, OUTSIDE, FUNCTIONS, canPersonalDocs,
+    blockOf, isGlobal, isOverseer, myProjects, inProjects, canViewUser, inAudience, canTarget, canSeeRequest,
     audienceRoles, canAdminUser, canDismiss, canMarkActive, assignableRoles, inviteRoles, can, nextAllowedAt,
   });
 })();

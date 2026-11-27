@@ -588,6 +588,30 @@
       });
     },
     async audit() { need(AL.isGlobal(me())); return delay(S.audit.map(a => ({ ...a, actor_name: userName(a.actor_id) }))); },
+
+    // ----- v2 (у демо — спрощено) -----
+    async structure2() { return delay({ projects: S.projects, departments: S.departments, groups: S.groups, divisions: [] }); },
+    async saveDepartment(o) { if (o.id) { Object.assign(S.departments.find(d => d.id === o.id) || {}, { name: o.name }); save(); return o.id; } return this.createDepartment(o.project_id, o.name); },
+    async saveGroup(o) { const id = o.id || uid(); const g = S.groups.find(x => x.id === id); if (g) Object.assign(g, o); else S.groups.push({ ...o, id }); save(); return id; },
+    async deleteUnit(type, id) { if (type === 'group') S.groups = S.groups.filter(g => g.id !== id); else S.departments = S.departments.filter(d => d.id !== id); save(); },
+    async saveProjectMeta() { },
+    async assignPlace(id, o) { const u = S.users.find(x => x.id === id); Object.assign(u, o); save(); },
+    async importRoster(pid, rows, dry) { return delay({ rows: rows.length, new_departments: 0, new_groups: 0, assigned: 0, prepared: 0, unmatched: rows.map((r, i) => ({ line: i + 1, ...r })), errors: [], dry_run: dry }); },
+    async inviteStats() { return delay({ mine: { registered: 0, working: 0, former: 0, people: [], by_week: [] }, by_inviter: [] }); },
+    async announcements2() { return (await this.announcements()).map(a => ({ kind: 'info', ...a })); },
+    async announcementStats2() { return this.announcementStats(); },
+    async createAnnouncement2(o) { const m = me(); need(AL.can.post(m)); S.announcements.push({ id: uid(), author_id: m.id, scope: 'all', kind: o.kind, require_ack: !!o.require_ack, title: o.title, body: o.body, targets: o.targets, created_at: now() }); save(); },
+    async ackAnnouncement(id) { return this.markRead(id); },
+    async announcementReport() { return delay({ people: [] }); },
+    async remindAnnouncement() { },
+    async myAcks() { return delay([]); },
+    async consentTexts() { return delay([]); },
+    async setConsent() { return { ok: true }; },
+    async saveConsentDoc() { return 1; },
+    async consentReport() { return delay([]); },
+    async consentDocs() { return delay([]); },
+    async dismissEmployee(id, reason) { await this.dismissUser(id, reason); return { mode: 'erased' }; },
+    async rehire() { },
   };
   AL.demoApi = api;
 })();

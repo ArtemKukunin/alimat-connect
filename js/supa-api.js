@@ -220,6 +220,51 @@
     async setStaffProjects(id, ids) { await rpc('set_staff_projects', { p_user: id, p_projects: ids }); },
     async myCoordinators() { return rpc('my_coordinators'); },
     async audit() { return q(sb.from('audit_log').select('*').order('id', { ascending: false }).limit(300)); },
+
+    // ----- v2: структура, комунікати, RODO, колишні працівники, аналітика запрошень -----
+    async structure2() {
+      const [projects, departments, groups, divisions] = await Promise.all([
+        q(sb.from('projects').select('*').order('name')),
+        q(sb.from('departments').select('*').order('sort').order('name')),
+        q(sb.from('groups').select('*').order('sort').order('name')),
+        q(sb.from('divisions').select('*').order('sort'))]);
+      return { projects, departments, groups, divisions };
+    },
+    async saveDepartment(o) { return rpc('save_department', { p_id: o.id || null, p_project: o.project_id || null, p_name: o.name, p_manager: o.manager_id || null, p_division: o.division_id || null, p_sort: o.sort == null ? null : Number(o.sort) }); },
+    async saveGroup(o) { return rpc('save_group', { p_id: o.id || null, p_department: o.department_id || null, p_parent: o.parent_id || null, p_name: o.name, p_kind: o.kind, p_schedule: o.schedule || null, p_leader: o.leader_id || null, p_sort: o.sort == null ? null : Number(o.sort) }); },
+    async deleteUnit(type, id) { await rpc('delete_unit', { p_type: type, p_id: id }); },
+    async saveProjectMeta(o) { await rpc('save_project_meta', { p_project: o.id, p_name: o.name || null, p_kind: o.kind || null, p_division: o.division_id || null, p_manager: o.manager_id || null }); },
+    async assignPlace(id, o) { await rpc('assign_place', { p_user: id, p_department: o.department_id || null, p_group: o.group_id || null, p_position: o.position || null, p_employee_no: o.employee_no || null }); },
+    async importRoster(pid, rows, dry) { return rpc('import_roster', { p_project: pid, p_rows: rows, p_dry_run: !!dry }); },
+    async inviteStats(pid) { return rpc('invite_stats', { p_project: pid || null }); },
+
+    async announcements2() {
+      const [list, reads, acks] = await Promise.all([
+        q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(400)),
+        q(sb.from('announcement_reads').select('announcement_id').eq('user_id', uidCache)),
+        q(sb.from('announcement_acks').select('announcement_id, acked_at').eq('user_id', uidCache))]);
+      const r = new Set(reads.map(x => x.announcement_id)), k = {};
+      acks.forEach(x => { k[x.announcement_id] = x.acked_at; });
+      return list.map(a => ({ ...a, read: r.has(a.id), acked_at: k[a.id] || null }));
+    },
+    async announcementStats2() {
+      const rows = await rpc('announcement_stats2');
+      const out = {}; (rows || []).forEach(x => { out[x.announcement_id] = { reads: Number(x.reads), audience: Number(x.audience), acks: Number(x.acks) }; });
+      return out;
+    },
+    async createAnnouncement2(o) { return rpc('create_announcement2', { p_targets: o.targets, p_title: o.title, p_body: o.body, p_kind: o.kind, p_require_ack: !!o.require_ack, p_pin_days: o.pin_days || 0 }); },
+    async ackAnnouncement(id) { await rpc('ack_announcement', { p_id: id }); },
+    async announcementReport(id) { return rpc('announcement_report', { p_id: id }); },
+    async remindAnnouncement(id) { await rpc('remind_announcement', { p_id: id }); },
+    async myAcks(uid) { return rpc('my_acks', { p_user: uid || null }); },
+
+    async consentTexts(lang) { return rpc('consent_texts', { p_lang: lang }); },
+    async setConsent(kind, granted) { return rpc('set_consent', { p_kind: kind, p_granted: !!granted }); },
+    async saveConsentDoc(o) { return rpc('save_consent_doc', { p_kind: o.kind, p_lang: o.lang, p_title: o.title, p_body: o.body, p_new_version: !!o.new_version }); },
+    async consentDocs() { return q(sb.from('consent_docs').select('*').order('kind').order('version', { ascending: false }).order('lang')); },
+    async consentReport(pid) { return rpc('consent_report', { p_project: pid || null }); },
+    async dismissEmployee(id, reason) { return rpc('dismiss_employee', { p_user: id, p_reason: reason }); },
+    async rehire(id, o) { await rpc('rehire_user', { p_user: id, p_project: o.project_id, p_department: o.department_id || null, p_group: o.group_id || null, p_position: o.position || null }); },
   };
   AL.liveApi = api;
 })();

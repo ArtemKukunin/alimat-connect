@@ -32,7 +32,7 @@
   const range = (a, b) => !a ? '' : (!b || a === b ? fDate(a) : fDate(a) + ' – ' + fDate(b));
   const pName = id => (ST.struct.projects.find(x => x.id === id) || {}).name || '';
   const dName = id => (ST.struct.departments.find(x => x.id === id) || {}).name || '';
-  const gName = id => (ST.struct.groups.find(x => x.id === id) || {}).name || '';
+  const gName = id => { const out = []; let g = ST.struct.groups.find(x => x.id === id), n = 0; while (g && n++ < 6) { out.unshift(g.name); g = g.parent_id ? ST.struct.groups.find(x => x.id === g.parent_id) : null; } return out.join(' · '); };
   const place = o => [pName(o.project_id), dName(o.department_id), gName(o.group_id)].filter(Boolean).join(' · ');
   const initials = n => String(n || '?').split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
   function toast(msg, kind) {
@@ -84,6 +84,13 @@
     logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
     phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    return_to_work: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    pin: '<path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   };
   const icon = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
@@ -91,10 +98,11 @@
   function tabsFor(me) {
     if (!me) return [];
     const tabs = [{ id: 'home', icon: 'home', label: t('tab_home') }];
+    if (AL.OUTSIDE.includes(me.role)) { tabs.push({ id: 'profile', icon: 'user', label: t('tab_profile') }); return tabs; }
     if (AL.can.requests(me)) tabs.push({ id: 'requests', icon: 'inbox', label: t('tab_requests') });
     tabs.push({ id: 'library', icon: 'book', label: t('tab_library') });
     if (me.status === 'newcomer') tabs.push({ id: 'firstday', icon: 'flag', label: t('tab_firstday') });
-    if (AL.can.post(me) || AL.can.task(me)) tabs.push({ id: 'create', icon: 'plus', label: t('tab_create') });
+    tabs.push({ id: 'create', icon: 'megaphone', label: t('tab_comms') });
     if (AL.can.people(me)) tabs.push({ id: 'people', icon: 'people', label: t('tab_people') });
     if (['worker', 'partner'].includes(me.role)) tabs.push({ id: 'profile', icon: 'user', label: t('tab_profile') });
     else tabs.push({ id: 'more', icon: 'more', label: t('tab_more') });
@@ -132,7 +140,7 @@
       $('#demo-switch').onclick = () => openUserSwitcher();
     }
     const tabs = tabsFor(me);
-    $('#tabsnav').hidden = !me || AL.blockOf(me) === 'full';
+    $('#tabsnav').hidden = !me || AL.blockOf(me) === 'full' || !!ST.consentGate;
     $('#tabs').innerHTML = tabs.map(x => `<button class="tab ${ST.tab === x.id ? 'on' : ''}" data-tab="${x.id}" aria-label="${esc(x.label)}">${icon(x.icon)}<span>${esc(x.label)}</span><b class="badge" data-badge="${x.id}" hidden></b></button>`).join('');
     $$('#tabs .tab').forEach(b => b.onclick = () => { ST.tab = b.dataset.tab; ST.detail = null; ST.guide = null; ST.folder = null; ST.docPerson = null; render(); });
   }
@@ -145,6 +153,7 @@
     window.scrollTo(0, 0);
     if (!ST.me) return renderAuth(v);
     if (AL.blockOf(ST.me) === 'full') return renderBlocked(v);
+    if (ST.consentGate && AL.screens && AL.screens.consentGate) return AL.screens.consentGate(v);
     if (ST.detail) return renderRequestDetail(v, ST.detail);
     const map = { home: renderHome, requests: renderRequests, firstday: renderFirstDay, create: renderCreate, people: renderPeople, more: renderMore, profile: renderProfile, analytics: renderAnalytics, onboarding: renderOnboardingAdmin, invites: renderInvites, structure: renderStructure, audit: renderAudit, ...(AL.screens || {}) };
     v.innerHTML = '<div class="loading"></div>';
@@ -161,8 +170,9 @@
   async function updateBadges() {
     if (!ST.me || AL.blockOf(ST.me) === 'full') return;
     try {
-      const [anns, polls, tasks, reqs, guides] = await Promise.all([ST.api.announcements(), ST.api.polls(), ST.api.tasks(), ST.api.requests(), ST.api.guides(ST.lang).catch(() => [])]);
-      const home = anns.filter(a => !a.read && a.author_id !== ST.me.id).length + polls.filter(p => !p.voted && p.author_id !== ST.me.id).length + tasks.filter(x => x.assignee_id === ST.me.id && x.status === 'open').length;
+      if (AL.OUTSIDE.includes(ST.me.role)) return;
+      const [anns, polls, tasks, reqs, guides] = await Promise.all([ST.api.announcements2(), ST.api.polls(), ST.api.tasks(), ST.api.requests(), ST.api.guides(ST.lang).catch(() => [])]);
+      const home = anns.filter(a => (!a.read || (a.require_ack && !a.acked_at && (!AL.comms || AL.comms.isRecipient(a)))) && a.author_id !== ST.me.id).length + polls.filter(p => !p.voted && p.author_id !== ST.me.id).length + tasks.filter(x => x.assignee_id === ST.me.id && x.status === 'open').length;
       const inbox = reqs.visible.filter(r => r.status === 'new').length;
       setBadge('home', home); setBadge('requests', inbox); setBadge('library', AL.pendingGuides ? AL.pendingGuides(guides).length : 0);
     } catch (e) { /* тихо */ }
@@ -247,7 +257,8 @@
   function cabinetOf(u) {
     if (!u) return null;
     if (u.role === 'partner') return 'partner';
-    if (['admin_project', 'admin_global', 'superadmin'].includes(u.role)) return 'admin';
+    if (['admin_project', 'admin_global', 'superadmin', 'owner', 'director'].includes(u.role)) return 'admin';
+    if (AL.OUTSIDE.includes(u.role)) return 'worker';
     if (u.role === 'worker' && (!u.work_function || u.work_function === 'production')) return 'worker';
     return 'staff';
   }
@@ -299,6 +310,8 @@
       AL.isGlobal(me) && ['accounts', 'key', t('menu_accounts')],
       AL.can.invites(me) && ['invites', 'plus', t('menu_invites')],
       AL.can.analytics(me) && ['analytics', 'chart', t('menu_analytics')],
+      AL.can.structure(me) && ['structure', 'tree', t('menu_structure')],
+      (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people', t('menu_invstats')],
       AL.can.audit(me) && ['audit', 'log', t('menu_audit')],
     ].filter(Boolean);
     return `<h2 class="sec">${t('quick_access')}</h2><div class="tiles">${T.map(([k, ic, l]) => `<button class="tile" data-qt="${k}">${icon(ic)}<span>${esc(l)}</span></button>`).join('')}</div>`;
@@ -401,8 +414,9 @@
   }
   async function renderHome(v) {
     const me = ST.me;
+    if (AL.OUTSIDE.includes(me.role) && AL.screens && AL.screens.formerHome) return AL.screens.formerHome(v);
     const showCoord = cabinetOf(me) === 'worker' || me.role === 'leader';
-    const [anns, polls, tasks, stats, onb, coords, guides] = await Promise.all([ST.api.announcements(), ST.api.polls(), ST.api.tasks(), ST.api.announcementStats(), me.status === 'newcomer' ? ST.api.onboarding() : Promise.resolve([]), showCoord ? ST.api.myCoordinators().catch(() => []) : Promise.resolve([]), ST.api.guides(ST.lang).catch(() => [])]);
+    const [anns, polls, tasks, stats, onb, coords, guides] = await Promise.all([ST.api.announcements2(), ST.api.polls(), ST.api.tasks(), ST.api.announcementStats2().catch(() => ({})), me.status === 'newcomer' ? ST.api.onboarding() : Promise.resolve([]), showCoord ? ST.api.myCoordinators().catch(() => []) : Promise.resolve([]), ST.api.guides(ST.lang).catch(() => [])]);
     const myGuides = guides.filter(g => g.published && !g.can_edit).slice(0, 4);
     const myTasks = tasks.filter(x => x.assignee_id === me.id && x.status === 'open');
     const openPolls = polls.filter(p => !p.voted && p.author_id !== me.id);
@@ -417,19 +431,19 @@
         <div class="list">${myGuides.map(g => { const due = g.require_ack && (g.acked_version || 0) < g.version; return `<button class="row" data-hg="${g.id}"><span class="grow"><b>${esc(g.title)}</b><small>${esc(g.summary || '')}</small></span>${due ? `<span class="pill amber">${t('guide_need_ack')}</span>` : `<span class="pill green">${icon('check', 'sm')}</span>`}</button>`; }).join('')}</div>
         <button class="btn small" id="all-guides">${t('home_guides_all')}</button></div>` : ''}
       ${me.status === 'newcomer' && ob ? `<button class="card firstday-mini" id="go-fd"><small>${t('first_day')}</small><b>${esc(fDateLong(ob.first_day))}, ${esc(ob.start_time || '')}</b><span>${esc(ob.place || '')}</span><em>${t('open_details')} →</em></button>` : ''}
+      ${AL.comms ? AL.comms.alerts(anns) : ''}
       ${myTasks.length ? `<h2 class="sec">${t('my_tasks')} <span class="count">${myTasks.length}</span></h2><div class="stack">${myTasks.map(taskCard).join('')}</div>` : ''}
       ${openPolls.length ? `<h2 class="sec">${t('polls')} <span class="count">${openPolls.length}</span></h2><div class="stack">${openPolls.map(pollCard).join('')}</div>` : ''}
       <h2 class="sec">${t('announcements')}</h2>
-      <div class="stack">${anns.length ? anns.map(a => annCard(a, stats[a.id])).join('') : `<div class="empty">${t('no_announcements')}</div>`}</div>
+      <div class="stack">${anns.length ? anns.slice(0, 8).map(a => annCard(a, stats[a.id])).join('') : `<div class="empty">${t('no_announcements')}</div>`}</div>
+      ${anns.length > 8 ? `<button class="btn wide" id="all-comms">${t('comms_all')} (${anns.length})</button>` : ''}
       ${donePolls.length ? `<h2 class="sec">${t('polls_done')}</h2><div class="stack">${donePolls.map(pollCard).join('')}</div>` : ''}`;
     $$('[data-qt]', v).forEach(b => b.onclick = () => { const [tab, seg] = b.dataset.qt.split(':'); ST.tab = tab; if (seg) ST.libSeg = seg; ST.guide = null; ST.folder = null; ST.docPerson = null; render(); });
     $$('[data-hg]', v).forEach(b => b.onclick = () => { ST.tab = 'library'; ST.libSeg = 'guides'; ST.guide = b.dataset.hg; ST.guideOrig = false; render(); });
     const ag = $('#all-guides', v); if (ag) ag.onclick = () => { ST.tab = 'library'; ST.libSeg = 'guides'; ST.guide = null; render(); };
     const fd = $('#go-fd', v); if (fd) fd.onclick = () => { ST.tab = 'firstday'; render(); };
-    $$('[data-ann]', v).forEach(c => c.onclick = async () => {
-      c.classList.toggle('open');
-      if (c.classList.contains('unread')) { c.classList.remove('unread'); await guard(() => ST.api.markRead(c.dataset.ann)); updateBadges(); }
-    });
+    bindAnn(v, anns);
+    const ac = $('#all-comms', v); if (ac) ac.onclick = () => { ST.tab = 'create'; ST.createSeg = 'history'; render(); };
     $$('[data-done]', v).forEach(b => b.onclick = async () => { await guard(() => ST.api.completeTask(b.dataset.done)); toast(t('task_done_toast'), 'good'); render(); });
     $$('[data-vote]', v).forEach(f => f.onsubmit = async e => {
       e.preventDefault(); const sel = $('input:checked', f); if (!sel) return toast(t('choose_option'));
@@ -440,10 +454,21 @@
   }
   function annCard(a, st) {
     const unread = !a.read && a.author_id !== ST.me.id;
-    return `<article class="card ann ${unread ? 'unread' : ''}" data-ann="${a.id}" tabindex="0">
-      <div class="meta"><span class="scope">${icon('megaphone')}${esc(scopeLabel(a))}</span><time>${esc(fAgo(a.created_at))}</time></div>
+    const kind = a.kind || 'info', needAck = a.require_ack && !a.acked_at && a.author_id !== ST.me.id && (!AL.comms || AL.comms.isRecipient(a));
+    return `<article class="card ann k-${kind} ${unread ? 'unread' : ''}" data-ann="${a.id}" tabindex="0">
+      <div class="meta"><span class="kind-pill k-${kind}">${esc(t('kind_' + kind))}</span><span class="scope">${esc(AL.comms ? AL.comms.targetLabel(a) : scopeLabel(a))}</span><time>${esc(fAgo(a.created_at))}</time></div>
       <h3>${esc(a.title)}</h3><p class="body">${esc(a.body)}</p>
-      <div class="foot"><span>${esc(a.author_name || '')}</span>${st ? `<span class="reads">${t('reads', { n: st.reads, total: st.audience })}</span>` : ''}</div></article>`;
+      ${needAck ? `<button class="btn primary small ack-btn" data-ack="${a.id}">${icon('check')}${t('ack_do')}</button>` : (a.require_ack && a.acked_at ? `<p class="acked">${icon('check', 'sm')}${t('ack_done', { date: fDate(a.acked_at) })}</p>` : '')}
+      <div class="foot"><span>${esc(a.author_name || '')}</span>${st ? `<button class="link reads" data-rep="${a.id}">${t('reads', { n: st.reads, total: st.audience })}${a.require_ack ? ' · ' + t('acks_n', { n: st.acks }) : ''}</button>` : ''}</div></article>`;
+  }
+  function bindAnn(v, anns) {
+    $$('[data-ann]', v).forEach(c => c.onclick = async e => {
+      if (e.target.closest('[data-ack],[data-rep]')) return;
+      c.classList.toggle('open');
+      if (c.classList.contains('unread')) { c.classList.remove('unread'); await guard(() => ST.api.markRead(c.dataset.ann)); updateBadges(); }
+    });
+    $$('[data-ack]', v).forEach(b => b.onclick = async () => { const ok = await guard(async () => { await ST.api.ackAnnouncement(b.dataset.ack); return true; }); if (ok) { toast(t('ack_saved'), 'good'); render(); } });
+    $$('[data-rep]', v).forEach(b => b.onclick = () => AL.comms && AL.comms.report((anns || []).find(a => a.id === b.dataset.rep)));
   }
   function taskCard(x) {
     const late = x.due_date && x.due_date < new Date().toISOString().slice(0, 10);
@@ -631,10 +656,10 @@
   function scopeOptions(me) {
     if (me.role === 'leader') return ['group'];
     const s = ['project', 'department', 'group'];
-    if (AL.isGlobal(me)) s.unshift('all');
+    if (AL.isOverseer(me)) s.unshift('all');
     return s;
   }
-  function targetProjects(me) { return AL.isGlobal(me) ? ST.struct.projects : ST.struct.projects.filter(p => AL.myProjects(me).includes(p.id)); }
+  function targetProjects(me) { return AL.isOverseer(me) ? ST.struct.projects : ST.struct.projects.filter(p => AL.myProjects(me).includes(p.id)); }
   function audienceFields(prefix) {
     const me = ST.me;
     if (me.role === 'leader') return `<div class="card calm small">${t('audience')}: <b>${esc(dName(me.department_id))} · ${esc(gName(me.group_id))}</b></div>`;
@@ -668,15 +693,22 @@
 
   async function renderCreate(v) {
     const me = ST.me;
-    const segs = [];
-    if (AL.can.post(me)) segs.push('announcement', 'poll');
+    const segs = ['history'];
+    if (AL.can.post(me)) segs.push('announcement');
+    if (AL.can.poll(me)) segs.push('poll');
     if (AL.can.task(me)) segs.push('task');
     if (!segs.includes(ST.createSeg)) ST.createSeg = segs[0];
     const seg = ST.createSeg;
+    const segBar = segs.length > 1 ? `<div class="seg">${segs.map(s => `<button class="${seg === s ? 'on' : ''}" data-cs="${s}">${t('create_' + s)}</button>`).join('')}</div>` : '';
+    if (seg === 'history' || seg === 'announcement') {
+      v.innerHTML = `${header(t('tab_comms'))}${segBar}<div id="comms-body"><div class="loading"></div></div>`;
+      $$('[data-cs]', v).forEach(b => b.onclick = () => { ST.createSeg = b.dataset.cs; render(); });
+      return AL.comms[seg === 'history' ? 'history' : 'compose']($('#comms-body', v));
+    }
     let users = [], tasks = [];
     if (seg === 'task') { [users, tasks] = await Promise.all([ST.api.users(), ST.api.tasks()]); }
-    v.innerHTML = `${header(t('tab_create'))}
-      <div class="seg">${segs.map(s => `<button class="${seg === s ? 'on' : ''}" data-cs="${s}">${t('create_' + s)}</button>`).join('')}</div>
+    v.innerHTML = `${header(t('tab_comms'))}
+      ${segBar}
       ${seg === 'announcement' ? `<form id="f-ann" class="card form">${audienceFields('a')}
         <label for="a-title">${t('title')}</label><input id="a-title" required maxlength="120" placeholder="${t('ann_title_ph')}">
         <label for="a-body">${t('text')}</label><textarea id="a-body" rows="5" required maxlength="3000" placeholder="${t('ann_body_ph')}"></textarea>
@@ -728,20 +760,21 @@
   // ---------- люди ----------
   async function renderPeople(v) {
     const me = ST.me;
-    const users = await ST.api.users();
+    const users = await ST.api.users(); ST.lastUsers = users;
     const q = (ST.peopleQ || '').toLowerCase(), f = ST.peopleF || 'all', pf = ST.peopleP || '';
     const projs = targetProjects(me);
     const list = users.filter(u => u.id !== me.id)
-      .filter(u => !q || u.full_name.toLowerCase().includes(q) || (u.phone || '').includes(q) || (u.email || '').toLowerCase().includes(q))
-      .filter(u => f === 'all' || (f === 'newcomer' && u.status === 'newcomer') || (f === 'blocked' && AL.blockOf(u) !== 'none') || (f === 'staff' && u.role !== 'worker'))
-      .filter(u => !pf || u.project_id === pf)
+      .filter(u => !q || u.full_name.toLowerCase().includes(q) || (u.phone || '').includes(q) || (u.email || '').toLowerCase().includes(q) || (u.employee_no || '').toLowerCase().includes(q))
+      .filter(u => (f === 'former') === (u.role === 'former'))
+      .filter(u => ['all', 'former'].includes(f) || (f === 'newcomer' && u.status === 'newcomer') || (f === 'blocked' && AL.blockOf(u) !== 'none') || (f === 'staff' && !['worker', 'leader'].includes(u.role)))
+      .filter(u => !pf || (u.project_id || u.last_project_id) === pf)
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
     v.innerHTML = `${header(t('tab_people'), t('people_count', { n: list.length }))}
       <div class="searchbar"><input id="pq" type="search" placeholder="${t('search_people')}" value="${esc(ST.peopleQ || '')}" aria-label="${t('search_people')}">
       ${projs.length > 1 ? `<select id="pp" aria-label="${t('project')}"><option value="">${t('all_projects')}</option>${projs.map(p => `<option value="${p.id}" ${pf === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}</div>
-      <div class="chips">${['all', 'newcomer', 'blocked', 'staff'].map(x => `<button class="chip ${f === x ? 'on' : ''}" data-pf="${x}">${t('pf_' + x)}</button>`).join('')}</div>
+      <div class="chips">${['all', 'newcomer', 'blocked', 'staff', 'former'].map(x => `<button class="chip ${f === x ? 'on' : ''}" data-pf="${x}">${t('pf_' + x)}</button>`).join('')}</div>
       <div class="list">${list.map(u => `<button class="row" data-p="${u.id}"><span class="av ${u.role !== 'worker' ? 'staff' : ''}">${esc(initials(u.full_name))}</span>
-        <span class="grow"><b>${esc(u.full_name)}</b><small>${esc(t('role_' + u.role))} · ${esc(place(u) || '—')}</small></span>
+        <span class="grow"><b>${esc(u.full_name)}</b><small>${esc(t('role_' + u.role))}${u.position ? ' · ' + esc(u.position) : ''} · ${esc(place(u) || (u.last_project_id ? pName(u.last_project_id) : '') || '—')}</small>${u.employee_no ? `<small class="mono-sm">ID ${esc(u.employee_no)}</small>` : ''}</span>
         ${u.status === 'newcomer' ? `<span class="pill amber">${t('newcomer')}</span>` : ''}${AL.blockOf(u) !== 'none' ? `<span class="pill red">${icon('lock', 'sm')}</span>` : ''}</button>`).join('') || `<div class="empty">${t('nobody')}</div>`}</div>`;
     const pq = $('#pq', v); pq.oninput = () => { ST.peopleQ = pq.value; clearTimeout(pq.t); pq.t = setTimeout(() => { render().then(() => { const x = $('#pq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }); }, 250); };
     const pp = $('#pp', v); if (pp) pp.onchange = () => { ST.peopleP = pp.value; render(); };
@@ -754,22 +787,30 @@
     const admin = AL.canAdminUser(me, u), dismiss = AL.canDismiss(me, u), activate = AL.canMarkActive(me, u), task = AL.can.task(me) && AL.canViewUser(me, u);
     openSheet(`<div class="person"><span class="av lg ${u.role !== 'worker' ? 'staff' : ''}">${esc(initials(u.full_name))}</span><div><h2>${esc(u.full_name)}</h2><p class="muted">${esc(t('role_' + u.role))}${u.position ? ' · ' + esc(u.position) : ''}</p></div></div>
       <dl class="kv"><dt>${t('phone')}</dt><dd class="selectable">${esc(u.phone || '—')}</dd><dt>${t('email')}</dt><dd class="selectable">${esc(u.email || '—')}</dd>
-      <dt>${t('workplace')}</dt><dd>${esc(place(u) || '—')}</dd><dt>${t('work_function')}</dt><dd>${u.work_function ? esc(t('fn_' + u.work_function)) : '—'}</dd><dt>${t('status')}</dt><dd>${u.status === 'newcomer' ? t('newcomer') : t('working')}</dd>
+      ${u.employee_no ? `<dt>${t('employee_no')}</dt><dd class="mono">${esc(u.employee_no)}</dd>` : ''}
+      <dt>${t('workplace')}</dt><dd>${esc(place(u) || '—')}</dd>
+      ${u.role === 'former' ? `<dt>${t('former_since')}</dt><dd>${esc(fDate(u.dismissed_at))}${u.last_project_id ? ' · ' + esc(pName(u.last_project_id)) : ''}</dd>` : ''}<dt>${t('work_function')}</dt><dd>${u.work_function ? esc(t('fn_' + u.work_function)) : '—'}</dd><dt>${t('status')}</dt><dd>${u.status === 'newcomer' ? t('newcomer') : t('working')}</dd>
       ${blk !== 'none' ? `<dt>${t('block')}</dt><dd class="bad">${t('block_' + blk)}${u.blocked_until ? ' · ' + t('until_date', { date: fDate(u.blocked_until) }) : ''}<br><small>${esc(u.block_reason || '')}</small></dd>` : ''}</dl>
       <div class="actions">
         ${activate ? `<button class="btn" id="act">${icon('check')}${t('mark_started')}</button>` : ''}
         ${task ? `<button class="btn" id="tsk">${icon('task')}${t('give_task')}</button>` : ''}
         ${me.role === 'superadmin' && u.id !== me.id ? `<button class="btn" id="imp">${icon('eye')}${t('imp_as')}</button>` : ''}
         ${AL.canPersonalDocs(me, u, false) ? `<button class="btn" id="docs">${icon('folder')}${t('docs_person_btn')}</button>` : ''}
+        ${AL.can.build(me, u.project_id) && ['worker', 'leader', 'manager'].includes(u.role) ? `<button class="btn" id="place">${icon('tree')}${t('place_set')}</button>` : ''}
+        ${u.role !== 'former' ? `<button class="btn" id="acks">${icon('check')}${t('acks_person')}</button>` : ''}
+        ${u.role === 'former' && AL.blockOf(me) === 'none' && (AL.isGlobal(me) || ['hr', 'admin_project'].includes(me.role)) ? `<button class="btn primary" id="rehire">${icon('plus')}${t('rehire')}</button>` : ''}
         ${admin ? `<button class="btn" id="edit">${icon('tree')}${t('edit_role')}</button>` : ''}
         ${admin ? (blk !== 'none' ? `<button class="btn" id="unb">${icon('lock')}${t('unblock')}</button>` : `<button class="btn" id="blk">${icon('lock')}${t('block_user')}</button>`) : ''}
-        ${dismiss ? `<button class="btn danger" id="dis">${t('dismiss')}</button>` : ''}
+        ${dismiss && u.role !== 'former' ? `<button class="btn danger" id="dis">${t('dismiss')}</button>` : ''}
       </div><div id="pform"></div>`, el => {
       const pf = $('#pform', el);
       const b = id => $('#' + id, el);
       if (b('act')) b('act').onclick = async () => { const ok = await guard(async () => { await ST.api.updateUser(u.id, { role: u.role, project_id: u.project_id, department_id: u.department_id, group_id: u.group_id, position: u.position, status: 'active' }); return true; }); if (ok) { closeSheet(); toast(t('saved'), 'good'); render(); } };
       if (b('tsk')) b('tsk').onclick = () => { closeSheet(); ST.prefill = u.id; ST.createSeg = 'task'; ST.tab = 'create'; render(); };
       if (b('imp')) b('imp').onclick = () => AL.impersonate(u.email, u.id, u.full_name);
+      if (b('place')) b('place').onclick = () => AL.builder.placeForm(pf, u);
+      if (b('acks')) b('acks').onclick = () => AL.comms.personAcks(pf, u);
+      if (b('rehire')) b('rehire').onclick = () => AL.builder.rehireForm(pf, u);
       if (b('docs')) b('docs').onclick = () => { closeSheet(); ST.docBackTab = ST.tab; ST.tab = 'library'; ST.libSeg = 'docs'; ST.folder = null; ST.guide = null; ST.docPerson = u.id; render(); };
       if (b('unb')) b('unb').onclick = async () => { const ok = await guard(async () => { await ST.api.blockUser(u.id, 'none', null, t('unblocked_reason')); return true; }); if (ok) { closeSheet(); toast(t('unblocked'), 'good'); render(); } };
       if (b('blk')) b('blk').onclick = () => {
@@ -823,8 +864,8 @@
           <button class="btn danger wide">${t('dismiss_do')}</button></form>`;
         $('#f-dis', pf).onsubmit = async e => {
           e.preventDefault();
-          const ok = await guard(async () => { await ST.api.dismissUser(u.id, $('#dr', pf).value); return true; });
-          if (ok) { closeSheet(); toast(t('dismissed_toast', { name: u.full_name }), 'good'); render(); }
+          const res = await guard(() => ST.api.dismissEmployee(u.id, $('#dr', pf).value));
+          if (res) { closeSheet(); toast(t(res.mode === 'former' ? 'dismissed_former_toast' : 'dismissed_toast', { name: u.full_name }), 'good'); render(); }
         };
         pf.scrollIntoView({ behavior: 'smooth' });
       };
@@ -839,6 +880,8 @@
       AL.can.onboarding(me) && ['onboarding', 'flag'],
       AL.can.invites(me) && ['invites', 'key'],
       AL.can.structure(me) && ['structure', 'tree'],
+      (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people'],
+      ['consents', 'lock'],
       AL.isGlobal(me) && ['accounts', 'people'],
       AL.can.audit(me) && ['audit', 'log'],
       ['profile', 'user'],
@@ -850,10 +893,12 @@
   // ---------- профіль ----------
   function renderProfile(v) {
     const me = ST.me;
-    v.innerHTML = `${header(t('menu_profile'), null, !['worker', 'partner'].includes(me.role))}
+    v.innerHTML = `${header(t('menu_profile'), null, !['worker', 'partner', ...AL.OUTSIDE].includes(me.role))}
       <div class="person"><span class="av lg">${esc(initials(me.full_name))}</span><div><h2>${esc(me.full_name)}</h2><p class="muted">${esc(t('role_' + me.role))}${me.position ? ' · ' + esc(me.position) : ''}</p></div></div>
-      <dl class="kv"><dt>${t('phone')}</dt><dd>${esc(me.phone || '—')}</dd><dt>${t('email')}</dt><dd>${esc(me.email || '—')}</dd><dt>${t('workplace')}</dt><dd>${esc(place(me) || '—')}</dd>${me.work_function ? `<dt>${t('work_function')}</dt><dd>${esc(t('fn_' + me.work_function))}</dd>` : ''}</dl>
+      <dl class="kv"><dt>${t('phone')}</dt><dd>${esc(me.phone || '—')}</dd><dt>${t('email')}</dt><dd>${esc(me.email || '—')}</dd>${me.employee_no ? `<dt>${t('employee_no')}</dt><dd class="mono">${esc(me.employee_no)}</dd>` : ''}<dt>${t('workplace')}</dt><dd>${esc(place(me) || '—')}</dd>${me.work_function ? `<dt>${t('work_function')}</dt><dd>${esc(t('fn_' + me.work_function))}</dd>` : ''}</dl>
       <button class="card row-card" id="my-docs">${icon('folder')}<span class="grow"><b>${t('docs_mine')}</b><small>${t('docs_mine_sub')}</small></span></button>
+      <button class="card row-card" id="my-consents">${icon('lock')}<span class="grow"><b>${t('menu_consents')}</b><small>${t('menu_consents_sub')}</small></span></button>
+      ${!AL.OUTSIDE.includes(me.role) ? `<button class="card row-card" id="my-acks">${icon('check')}<span class="grow"><b>${t('my_acks')}</b><small>${t('my_acks_sub')}</small></span></button>` : ''}
       ${ST.api.mode !== 'demo' ? `<button class="card row-card" id="qr-login">${icon('phone')}<span class="grow"><b>${t('qr_login')}</b><small>${t('qr_login_sub')}</small></span></button>` : ''}
       <div id="prof-coord"></div>
       ${companyCard(true)}
@@ -874,6 +919,8 @@
         el.querySelector('#qc').onclick = () => { const i = el.querySelector('#ql'); if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => toast(t('copied'), 'good')).catch(() => i.select()); else i.select(); };
       });
     };
+    $('#my-consents', v).onclick = () => { ST.tab = 'consents'; render(); };
+    const ma = $('#my-acks', v); if (ma) ma.onclick = () => AL.comms.myAcksSheet();
     $('#my-docs', v).onclick = () => { ST.tab = 'library'; ST.libSeg = 'docs'; ST.docPerson = me.id; render(); };
     $('#cpid', v).onclick = () => { const i = $('#myid', v); if (navigator.clipboard) navigator.clipboard.writeText(me.id).then(() => toast(t('copied'), 'good')).catch(() => { i.select(); toast(t('copy_manual')); }); else { i.select(); toast(t('copy_manual')); } };
   }
@@ -883,19 +930,23 @@
   async function renderAnalytics(v) {
     const me = ST.me;
     const projs = targetProjects(me);
-    if (ST.anP === undefined) ST.anP = AL.isGlobal(me) ? '' : (projs[0] && projs[0].id);
+    if (ST.anP === undefined) ST.anP = AL.isOverseer(me) ? '' : (projs[0] && projs[0].id);
     const a = await ST.api.analytics(ST.anP || null);
     const cats = AL.CATEGORIES.map(c => [c, a.requests.by_category[c] || 0]);
     const max = Math.max(1, ...cats.map(x => x[1]));
     const stt = ['new', 'in_progress', 'need_info', 'closed'].map(s => [s, a.requests.by_status[s] || 0]);
     const tot = Math.max(1, a.requests.total);
     v.innerHTML = `${header(t('menu_analytics'), null, true)}
-      <select id="anp" aria-label="${t('project')}">${AL.isGlobal(me) ? `<option value="">${t('all_projects')}</option>` : ''}${projs.map(p => `<option value="${p.id}" ${ST.anP === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <select id="anp" aria-label="${t('project')}">${AL.isOverseer(me) ? `<option value="">${t('all_projects')}</option>` : ''}${projs.map(p => `<option value="${p.id}" ${ST.anP === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <div class="kpis">
         <div class="kpi"><small>${t('k_people')}</small><b>${a.users.total}</b><span>${t('k_newcomers', { n: a.users.newcomers })}</span></div>
         <div class="kpi"><small>${t('k_open')}</small><b>${a.requests.open}</b><span>${t('k_week', { n: a.requests.last7 })}</span></div>
         <div class="kpi"><small>${t('k_response')}</small><b>${a.requests.avg_response_h == null ? '—' : a.requests.avg_response_h + ' ' + t('h')}</b><span>${t('k_response_sub')}</span></div>
         <div class="kpi"><small>${t('k_blocked')}</small><b>${a.users.blocked}</b><span>${t('k_ann', { n: a.announcements.total })}</span></div>
+        ${a.users.no_group != null ? `<div class="kpi"><small>${t('k_no_group')}</small><b>${a.users.no_group}</b><span>${t('k_no_group_sub')}</span></div>
+        <div class="kpi"><small>${t('k_acks')}</small><b>${a.announcements.acks}</b><span>${t('k_acks_sub', { n: a.announcements.ack_required })}</span></div>
+        <div class="kpi"><small>${t('k_invited')}</small><b>${a.users.invited}</b><span>${t('k_invited_sub')}</span></div>
+        <div class="kpi"><small>${t('k_former')}</small><b>${a.users.former}</b><span>${t('role_former')}</span></div>` : ''}
       </div>
       <h2 class="sec">${t('by_category')}</h2>
       <div class="card bars">${cats.map(([c, n]) => `<div class="bar-row"><span class="bl"><span class="cat cat-${c} sm">${icon(c)}</span>${t('cat_' + c)}</span><span class="bt"><i class="cat-fill-${c}" style="width:${n / max * 100}%"></i></span><b>${n}</b></div>`).join('')}</div>
@@ -1020,7 +1071,7 @@
     const ok = await guard(async () => { await ST.api.impersonate(email, id); return true; });
     if (ok) { closeSheet(); ST.tab = 'home'; await boot(); toast(t('imp_done', { name: name || email }), 'good'); }
   };
-  AL.ui = { ST, $, $$, esc, t, header, bindBack, openSheet, closeSheet, guard, toast, icon, fDate, fTime, fAgo, render };
+  AL.ui = { ST, $, $$, esc, t, header, bindBack, openSheet, closeSheet, guard, toast, icon, fDate, fTime, fAgo, fDateLong, render, pName, dName, gName, place, initials, annCard, bindAnn, targetProjects, boot: () => boot(), updateBadges: () => updateBadges(), companyCard, statusPill, scopeLabel };
 
   // ---------- старт ----------
   async function boot() {
@@ -1031,8 +1082,9 @@
       if (ST.cabinet && real !== ST.cabinet && ST.api.mode !== 'demo') setTimeout(() => toast(t('cab_mismatch', { cab: t('cab_' + real) })), 600);
       ST.cabinet = real; try { localStorage.setItem('alimat-cabinet', real); } catch (e) { /* */ }
       ST.lang = ST.me.lang || ST.lang;
-      ST.struct = await ST.api.structure();
+      ST.struct = ST.api.structure2 ? await ST.api.structure2().catch(() => ST.api.structure()) : await ST.api.structure();
       ST.tab = 'home'; ST.detail = null;
+      ST.consentGate = AL.consentGate ? await AL.consentGate().catch(() => null) : null;
     } else {
       ST.struct = ST.api.mode === 'demo' ? await ST.api.structure() : ST.struct;
     }
