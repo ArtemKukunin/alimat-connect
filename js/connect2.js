@@ -648,13 +648,22 @@
   function renderConsentGate(v) {
     const { ST, t, esc, icon, guard, toast } = U();
     const g = ST.consentGate;
+    const md = x => AL.md ? AL.md(x) : esc(x);
     v.innerHTML = `<div class="auth consent">
-      <h1 class="auth-title">${t('consent_gate_title')}</h1><p class="lead">${t('consent_gate_lead')}</p>
-      <div class="card consent-text"><h3>${esc(g.info.title)}</h3><div class="md">${AL.md ? AL.md(g.info.body) : esc(g.info.body)}</div></div>
-      ${g.fut ? `<div class="card calm"><label class="switch"><input type="checkbox" id="cg-fut"><span><b>${esc(g.fut.title)}</b> (${t('optional')})</span></label>
-        <details><summary>${t('read_full')}</summary><div class="md">${AL.md ? AL.md(g.fut.body) : esc(g.fut.body)}</div></details></div>` : ''}
-      <button class="btn primary wide" id="cg-ok">${icon('check')}${t('consent_gate_ok')}</button>
-      <button class="btn ghost" id="cg-lo">${t('logout')}</button></div>`;
+      <div class="card consent-box">
+        <h2>${icon('lock')}${t('consent_gate_title')}</h2>
+        <p>${t('consent_gate_short')}</p>
+        <button type="button" class="link" id="cg-read">${t('consent_read_info')} →</button>
+        <div class="md consent-full" id="cg-full" hidden><h3>${esc(g.info.title)}</h3>${md(g.info.body)}</div>
+        ${g.fut ? `<div class="consent-opt"><label class="switch"><input type="checkbox" id="cg-fut"><span>${t('consent_future_short')}</span></label>
+          <button type="button" class="link small" id="cg-read2">${t('read_full')}</button>
+          <div class="md consent-full" id="cg-full2" hidden>${md(g.fut.body)}</div></div>` : ''}
+        <button class="btn primary wide" id="cg-ok">${icon('check')}${t('consent_agree')}</button>
+        <button class="btn ghost small" id="cg-lo">${t('logout')}</button>
+      </div></div>`;
+    const tog = (b, el) => { b.onclick = () => { el.hidden = !el.hidden; }; };
+    tog(v.querySelector('#cg-read'), v.querySelector('#cg-full'));
+    if (g.fut) tog(v.querySelector('#cg-read2'), v.querySelector('#cg-full2'));
     v.querySelector('#cg-ok').onclick = async () => {
       const ok = await guard(async () => {
         await ST.api.setConsent('info_clause', true);
