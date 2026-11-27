@@ -242,7 +242,7 @@
       const [list, reads, acks] = await Promise.all([
         q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(400)),
         q(sb.from('announcement_reads').select('announcement_id').eq('user_id', uidCache)),
-        q(sb.from('announcement_acks').select('announcement_id, acked_at').eq('user_id', uidCache))]);
+        q(sb.from('announcement_acks').select('announcement_id, acked_at').eq('user_id', uidCache)).catch(e => { console.warn(e); return []; })]);
       const r = new Set(reads.map(x => x.announcement_id)), k = {};
       acks.forEach(x => { k[x.announcement_id] = x.acked_at; });
       return list.map(a => ({ ...a, read: r.has(a.id), acked_at: k[a.id] || null }));
