@@ -610,6 +610,9 @@
     async saveConsentDoc() { return 1; },
     async consentReport() { return delay([]); },
     async consentDocs() { return delay([]); },
+    async createPoll2(o) { const m = me(), sc = resolveScope(o); need(AL.canTarget(m, sc.scope, sc.project_id, sc.department_id, sc.group_id)); const id = uid(); S.polls.push({ id, author_id: m.id, ...sc, question: o.title, options: o.questions[0].options, questions: o.questions, anonymous: !!o.anonymous, created_at: now() }); save(); return id; },
+    async vote2(id, answers) { return this.vote(id, answers[0]); },
+    async translate() { return { error: 'NO_KEY' }; },
     async dismissEmployee(id, reason) { await this.dismissUser(id, reason); return { mode: 'erased' }; },
     async rehire() { },
   };

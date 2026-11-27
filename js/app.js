@@ -3,7 +3,7 @@
   const AL = window.AL;
   const LANGS = [['pl', 'Polski'], ['uk', 'Українська'], ['en', 'English'], ['ru', 'Русский'], ['es', 'Español'], ['ro', 'Română'], ['ne', 'नेपाली']];
   const LOCALE = { pl: 'pl-PL', uk: 'uk-UA', en: 'en-GB', ru: 'ru-RU', es: 'es-ES', ro: 'ro-RO', ne: 'ne-NP' };
-  const ST = { api: null, me: null, struct: { projects: [], departments: [], groups: [] }, lang: 'uk', tab: 'home', detail: null, pendingInvite: null, timer: null, prefill: null };
+  const ST = { api: null, me: null, struct: { projects: [], departments: [], groups: [] }, lang: 'uk', tab: 'home', detail: null, pendingInvite: null, timer: null, prefill: null, orig: new Set(), trAsked: new Set() };
   AL.st = ST;
 
   // ---------- утиліти ----------
@@ -46,6 +46,46 @@
     return m === k ? t('err_error') : m;
   }
   async function guard(fn) { try { return await fn(); } catch (e) { console.error(e); toast(errMsg(e), 'bad'); return undefined; } }
+
+  // ---------- автопереклад (Claude, функція translate) ----------
+  function trPick(o) {
+    const L = o && o.i18n;
+    if (!L || L._pending || !L._src || L._src === ST.lang || ST.orig.has(o.id)) return null;
+    return L[ST.lang] || null;
+  }
+  function trNote(o) {
+    const L = o && o.i18n;
+    if (!L || L._pending || !L._src || L._src === ST.lang || !L[ST.lang]) return '';
+    return `<button type="button" class="link tr-note" data-orig="${o.id}">${ST.orig.has(o.id) ? t('tr_show_translation') : t('tr_auto', { lang: (LANGS.find(x => x[0] === L._src) || [, L._src])[1] })}</button>`;
+  }
+  let trActive = 0; const trQueue = [];
+  function trNeed(type, o) {
+    if (!o || o.i18n || ST.trOff || ST.api.mode === 'demo' || !ST.api.translate || ST.trAsked.has(o.id)) return;
+    ST.trAsked.add(o.id); trQueue.push([type, o.id]); trPump();
+  }
+  function trPump() {
+    while (trActive < 3 && trQueue.length) {
+      const [type, id] = trQueue.shift(); trActive++;
+      ST.api.translate(type, id).then(r => {
+        if (r && r.error === 'NO_KEY') { ST.trOff = true; trQueue.length = 0; }
+        else if (r && r.i18n && !r.i18n._pending) trRefresh();
+      }).catch(e => console.warn('translate', e)).finally(() => { trActive--; trPump(); });
+    }
+  }
+  function trRefresh() {
+    clearTimeout(trRefresh.t);
+    trRefresh.t = setTimeout(() => {
+      const a = document.activeElement, busy = a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName);
+      if (busy || !$('#sheet').hidden || $('#view input[type=radio]:checked')) return trRefresh();
+      ST.keepScroll = true; render();
+    }, 1200);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-orig]'); if (!b) return;
+    e.stopPropagation();
+    const id = b.dataset.orig; if (ST.orig.has(id)) ST.orig.delete(id); else ST.orig.add(id);
+    ST.keepScroll = true; render();
+  }, true);
 
   // ---------- іконки ----------
   const I = {
@@ -150,7 +190,8 @@
   async function doRender() {
     shell();
     const v = $('#view');
-    window.scrollTo(0, 0);
+    const keep = ST.keepScroll ? window.scrollY : 0; ST.keepScroll = false;
+    if (!keep) window.scrollTo(0, 0);
     if (!ST.me) return renderAuth(v);
     if (AL.blockOf(ST.me) === 'full') return renderBlocked(v);
     if (ST.consentGate && AL.screens && AL.screens.consentGate) return AL.screens.consentGate(v);
@@ -158,6 +199,7 @@
     const map = { home: renderHome, requests: renderRequests, firstday: renderFirstDay, create: renderCreate, people: renderPeople, more: renderMore, profile: renderProfile, analytics: renderAnalytics, onboarding: renderOnboardingAdmin, invites: renderInvites, structure: renderStructure, audit: renderAudit, ...(AL.screens || {}) };
     v.innerHTML = '<div class="loading"></div>';
     await guard(() => (map[ST.tab] || renderHome)(v));
+    if (keep) window.scrollTo(0, keep);
     updateBadges();
   }
   AL.render = render;
@@ -447,24 +489,29 @@
     const ac = $('#all-comms', v); if (ac) ac.onclick = () => { ST.tab = 'create'; ST.createSeg = 'history'; render(); };
     $$('[data-done]', v).forEach(b => b.onclick = async () => { await guard(() => ST.api.completeTask(b.dataset.done)); toast(t('task_done_toast'), 'good'); render(); });
     $$('[data-vote]', v).forEach(f => f.onsubmit = async e => {
-      e.preventDefault(); const sel = $('input:checked', f); if (!sel) return toast(t('choose_option'));
-      const ok = await guard(async () => { await ST.api.vote(f.dataset.vote, Number(sel.value)); return true; });
+      e.preventDefault();
+      const n = Number(f.dataset.nq || 1), poll = polls.find(x => x.id === f.dataset.vote);
+      const ans = [...Array(n)].map((_, qi) => { const c = f.querySelector(`input[name="o-${f.dataset.vote}-${qi}"]:checked`); return c ? Number(c.value) : null; });
+      if (ans.some(x => x === null)) return toast(t(n > 1 ? 'answer_all' : 'choose_option'));
+      const ok = await guard(async () => { if (poll && poll.questions) await ST.api.vote2(f.dataset.vote, ans); else await ST.api.vote(f.dataset.vote, ans[0]); return true; });
       if (ok) { toast(t('vote_thanks'), 'good'); render(); }
     });
     $$('[data-results]', v).forEach(b => b.onclick = () => showResults(b.dataset.results, polls.find(p => p.id === b.dataset.results)));
   }
   function annCard(a, st) {
     const unread = !a.read && a.author_id !== ST.me.id;
+    trNeed('announcement', a);
+    const tr = trPick(a);
     const kind = a.kind || 'info', needAck = a.require_ack && !a.acked_at && a.author_id !== ST.me.id && (!AL.comms || AL.comms.isRecipient(a));
     return `<article class="card ann k-${kind} ${unread ? 'unread' : ''}" data-ann="${a.id}" tabindex="0">
       <div class="meta"><span class="kind-pill k-${kind}">${esc(t('kind_' + kind))}</span><span class="scope">${esc(AL.comms ? AL.comms.targetLabel(a) : scopeLabel(a))}</span><time>${esc(fAgo(a.created_at))}</time></div>
-      <h3>${esc(a.title)}</h3><p class="body">${esc(a.body)}</p>
+      <h3>${esc(tr && tr.title || a.title)}</h3><p class="body">${esc(tr && tr.body || a.body)}</p>${trNote(a)}
       ${needAck ? `<button class="btn primary small ack-btn" data-ack="${a.id}">${icon('check')}${t('ack_do')}</button>` : (a.require_ack && a.acked_at ? `<p class="acked">${icon('check', 'sm')}${t('ack_done', { date: fDate(a.acked_at) })}</p>` : '')}
       <div class="foot"><span>${esc(a.author_name || '')}</span>${st ? `<button class="link reads" data-rep="${a.id}">${t('reads', { n: st.reads, total: st.audience })}${a.require_ack ? ' · ' + t('acks_n', { n: st.acks }) : ''}</button>` : ''}</div></article>`;
   }
   function bindAnn(v, anns) {
     $$('[data-ann]', v).forEach(c => c.onclick = async e => {
-      if (e.target.closest('[data-ack],[data-rep]')) return;
+      if (e.target.closest('[data-ack],[data-rep],[data-orig]')) return;
       c.classList.toggle('open');
       if (c.classList.contains('unread')) { c.classList.remove('unread'); await guard(() => ST.api.markRead(c.dataset.ann)); updateBadges(); }
     });
@@ -477,21 +524,30 @@
       <h3>${esc(x.title)}</h3>${x.body ? `<p class="body open">${esc(x.body)}</p>` : ''}
       <div class="foot"><span>${esc(x.author_name || '')}</span><button class="btn small primary" data-done="${x.id}">${icon('check')}${t('mark_done')}</button></div></article>`;
   }
+  function pollView(p) {
+    const tr = trPick(p);
+    const qs = p.questions || [{ q: null, options: p.options }];
+    const tqs = tr ? (tr.questions || [{ q: null, options: tr.options }]) : null;
+    return { title: (tr && tr.title) || p.question, qs: qs.map((q, i) => ({ q: (tqs && tqs[i] && tqs[i].q) || q.q, options: q.options.map((o, j) => (tqs && tqs[i] && tqs[i].options && tqs[i].options[j]) || o) })) };
+  }
   function pollCard(p) {
+    trNeed('poll', p);
     const canRes = AL.can.pollResults(ST.me, p);
     const voting = !p.voted && p.author_id !== ST.me.id;
-    return `<article class="card poll"><div class="meta"><span class="scope">${icon('poll')}${p.anonymous ? t('poll_anon') : t('poll_named')}</span><time>${esc(fAgo(p.created_at))}</time></div>
-      <h3>${esc(p.question)}</h3>
-      ${voting ? `<form data-vote="${p.id}" class="opts">${p.options.map((o, i) => `<label class="opt"><input type="radio" name="o-${p.id}" value="${i}"><span>${esc(o)}</span></label>`).join('')}
+    const pv = pollView(p);
+    return `<article class="card poll"><div class="meta"><span class="scope">${icon('poll')}${p.anonymous ? t('poll_anon') : t('poll_named')}${pv.qs.length > 1 ? ' · ' + t('poll_n_questions', { n: pv.qs.length }) : ''}</span><time>${esc(fAgo(p.created_at))}</time></div>
+      <h3>${esc(pv.title)}</h3>${trNote(p)}
+      ${voting ? `<form data-vote="${p.id}" data-nq="${pv.qs.length}" class="opts">${pv.qs.map((q, qi) => `${q.q ? `<p class="poll-q"><b>${qi + 1}. ${esc(q.q)}</b></p>` : ''}${q.options.map((o, i) => `<label class="opt"><input type="radio" name="o-${p.id}-${qi}" value="${i}"><span>${esc(o)}</span></label>`).join('')}`).join('')}
         <button class="btn primary small">${t('vote')}</button>${p.anonymous ? `<p class="muted small">${t('poll_anon_hint')}</p>` : ''}</form>`
         : `<p class="muted">${p.author_id === ST.me.id ? t('poll_yours') : t('poll_voted')}</p>`}
       ${canRes ? `<div class="foot"><span>${esc(p.author_name || '')}</span><button class="btn small" data-results="${p.id}">${icon('chart')}${t('results')}</button></div>` : ''}</article>`;
   }
   async function showResults(id, p) {
     const r = await guard(() => ST.api.pollResults(id)); if (!r) return;
-    const max = r.counts ? Math.max(1, ...r.counts) : 1;
-    openSheet(`<h2>${esc(p.question)}</h2><p class="muted">${t('votes_total', { n: r.total })}${p.anonymous ? ' · ' + t('poll_anon') : ''}</p>
-      ${r.hidden ? `<div class="card warn">${t('results_hidden')}</div>` : `<div class="bars">${p.options.map((o, i) => `<div class="bar-row"><span class="bl">${esc(o)}</span><span class="bt"><i style="width:${(r.counts[i] / max) * 100}%"></i></span><b>${r.counts[i]}</b></div>`).join('')}</div>`}`);
+    const pv = pollView(p), qc = r.questions || (r.counts ? [r.counts] : []);
+    const bars = (q, counts) => { const max = Math.max(1, ...counts); return `${q.q ? `<h3 class="sec">${esc(q.q)}</h3>` : ''}<div class="bars">${q.options.map((o, i) => `<div class="bar-row"><span class="bl">${esc(o)}</span><span class="bt"><i style="width:${((counts[i] || 0) / max) * 100}%"></i></span><b>${counts[i] || 0}</b></div>`).join('')}</div>`; };
+    openSheet(`<h2>${esc(pv.title)}</h2><p class="muted">${t('votes_total', { n: r.total })}${p.anonymous ? ' · ' + t('poll_anon') : ''}</p>
+      ${r.hidden ? `<div class="card warn">${t('results_hidden')}</div>` : pv.qs.map((q, i) => bars(q, qc[i] || [])).join('')}`);
   }
   function pickOnboarding(list) {
     const me = ST.me;
@@ -524,7 +580,7 @@
       <span class="grow"><span class="meta"><b>${esc(t('cat_' + r.category))}${r.complaint_target ? ' · ' + esc(t('target_' + r.complaint_target)) : ''}</b>${statusPill(r.status)}</span>
       ${staffView ? `<small class="who">${esc(who)} · ${esc(place(r))}</small>` : ''}
       ${r.date_from ? `<small class="dates">${esc(range(r.date_from, r.date_to))}</small>` : ''}
-      <span class="excerpt">${esc(r.body)}</span><small class="when">${esc(fAgo(r.created_at))}</small></span></button>`;
+      <span class="excerpt">${esc((trPick(r) || {}).body || r.body)}</span><small class="when">${esc(fAgo(r.created_at))}</small></span></button>`;
   }
 
   async function renderRequests(v) {
@@ -633,6 +689,7 @@
   async function renderRequestDetail(v, id) {
     const d = await ST.api.requestDetail(id);
     const r = d.request, me = ST.me, owner = r.is_owner;
+    if (!r.i18n || d.messages.some(m => !m.i18n)) { ST.trAsked.delete(r.id); r.i18n = r.i18n && d.messages.some(m => !m.i18n) ? null : r.i18n; trNeed('request', r); }
     const who = r.anonymous ? t('anonymous') : (r.author_name || t('former_employee'));
     const canReply = owner ? (r.status !== 'closed' && !['full', 'readonly'].includes(AL.blockOf(me))) : true;
     v.innerHTML = `${header(t('cat_' + r.category) + (r.complaint_target ? ' · ' + t('target_' + r.complaint_target) : ''), fDate(r.created_at) + ' ' + fTime(r.created_at), true)}
@@ -640,16 +697,16 @@
         <div class="meta">${statusPill(r.status)}${r.anonymous ? `<span class="pill">${t('anonymous')}</span>` : ''}</div>
         ${!owner ? `<p class="who"><b>${esc(who)}</b><br><small>${esc(place(r))}</small></p>` : ''}
         ${r.date_from ? `<p class="dates">${icon('day_off')}${esc(range(r.date_from, r.date_to))}</p>` : ''}
-        <p class="pre">${esc(r.body)}</p></div>
+        <p class="pre">${esc((trPick(r) || {}).body || r.body)}</p>${trNote(r)}</div>
       <h2 class="sec">${t('conversation')}</h2>
       <div class="thread">${d.messages.length ? d.messages.map(m => `<div class="msg ${m.from_owner ? 'from-owner' : 'from-staff'} ${(m.author_id && m.author_id === me.id) || (owner && m.from_owner) ? 'mine' : ''}">
-        <small>${esc(m.from_owner ? (r.anonymous ? t('anonymous') : (m.author_name || t('former_employee'))) : (m.author_name || ''))} · ${esc(fAgo(m.created_at))}</small><p class="pre">${esc(m.body)}</p></div>`).join('') : `<p class="muted">${owner ? t('no_reply_yet') : t('no_messages')}</p>`}</div>
+        <small>${esc(m.from_owner ? (r.anonymous ? t('anonymous') : (m.author_name || t('former_employee'))) : (m.author_name || ''))} · ${esc(fAgo(m.created_at))}</small><p class="pre">${esc((trPick(m) || {}).body || m.body)}</p>${trNote(m)}</div>`).join('') : `<p class="muted">${owner ? t('no_reply_yet') : t('no_messages')}</p>`}</div>
       ${canReply ? `<form id="f-msg" class="reply"><label for="msg" class="vh-only">${t('reply')}</label><textarea id="msg" rows="2" maxlength="1500" placeholder="${owner ? t('reply_owner_ph') : t('reply_staff_ph')}" required></textarea><button class="btn primary">${t('send')}</button></form>
         ${owner ? `<p class="muted small">${t('reply_no_limit')}</p>` : ''}` : (owner && r.status === 'closed' ? `<p class="muted">${t('closed_note')}</p>` : '')}
       ${!owner ? `<h2 class="sec">${t('change_status')}</h2><div class="chips">${['in_progress', 'need_info', 'closed'].map(s => `<button class="chip ${r.status === s ? 'on' : ''}" data-st="${s}">${t('status_' + s)}</button>`).join('')}</div>` : ''}`;
     bindBack(v);
     const f = $('#f-msg', v);
-    if (f) f.onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.addMessage(id, $('#msg', v).value); return true; }); if (ok) render(); };
+    if (f) f.onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.addMessage(id, $('#msg', v).value); return true; }); if (ok) { ST.trAsked.delete(id); render(); } };
     $$('[data-st]', v).forEach(b => b.onclick = async () => { const ok = await guard(async () => { await ST.api.setStatus(id, b.dataset.st); return true; }); if (ok) { toast(t('status_changed'), 'good'); render(); } });
   }
 
@@ -715,9 +772,9 @@
         <label for="a-body">${t('text')}</label><textarea id="a-body" rows="5" required maxlength="3000" placeholder="${t('ann_body_ph')}"></textarea>
         <button class="btn primary wide">${icon('megaphone')}${t('publish')}</button></form>` : ''}
       ${seg === 'poll' ? `<form id="f-poll" class="card form">${audienceFields('p')}
-        <label for="p-q">${t('question')}</label><input id="p-q" required maxlength="200" placeholder="${t('poll_q_ph')}">
-        <label>${t('options')}</label><div id="p-opts">${[0, 1, 2].map(i => `<input class="opt-in" maxlength="80" placeholder="${t('option')} ${i + 1}" aria-label="${t('option')} ${i + 1}">`).join('')}</div>
-        <button type="button" class="btn small ghost" id="p-add">${icon('plus')}${t('add_option')}</button>
+        <label for="p-q">${t('poll_title')}</label><input id="p-q" required maxlength="200" placeholder="${t('poll_q_ph')}">
+        <div id="p-qs"></div>
+        <button type="button" class="btn small" id="p-addq">${icon('plus')}${t('add_question')}</button>
         <label class="switch"><input type="checkbox" id="p-anon" checked><span>${t('poll_anon')}</span></label>
         <p class="muted small">${t('poll_anon_rule')}</p>
         <button class="btn primary wide">${icon('poll')}${t('publish')}</button></form>` : ''}
@@ -740,12 +797,29 @@
     }
     if (seg === 'poll') {
       const aud = bindAudience(v, 'p');
-      $('#p-add', v).onclick = () => { const n = $$('.opt-in', v).length; if (n >= 6) return; $('#p-opts', v).insertAdjacentHTML('beforeend', `<input class="opt-in" maxlength="80" placeholder="${t('option')} ${n + 1}" aria-label="${t('option')} ${n + 1}">`); };
+      const qsBox = $('#p-qs', v);
+      const addQ = () => {
+        const n = $$('.pq', v).length; if (n >= 20) return;
+        qsBox.insertAdjacentHTML('beforeend', `<div class="pq card calm"><div class="pq-head"><b>${t('question')} ${n + 1}</b>${n ? `<button type="button" class="iconbtn sm pq-x" aria-label="${t('remove')}">×</button>` : ''}</div>
+          <input class="pq-text" maxlength="200" placeholder="${n ? t('question_ph') : t('question_ph_first')}" aria-label="${t('question')} ${n + 1}">
+          <div class="pq-opts">${[0, 1, 2].map(i => `<input class="opt-in" maxlength="80" placeholder="${t('option')} ${i + 1}" aria-label="${t('option')} ${i + 1}">`).join('')}</div>
+          <button type="button" class="btn small ghost pq-add">${icon('plus')}${t('add_option')}</button></div>`);
+        const q = qsBox.lastElementChild;
+        q.querySelector('.pq-add').onclick = () => { const k = q.querySelectorAll('.opt-in').length; if (k >= 10) return; q.querySelector('.pq-opts').insertAdjacentHTML('beforeend', `<input class="opt-in" maxlength="80" placeholder="${t('option')} ${k + 1}" aria-label="${t('option')} ${k + 1}">`); };
+        const x = q.querySelector('.pq-x'); if (x) x.onclick = () => { q.remove(); $$('.pq', v).forEach((b, i) => { b.querySelector('.pq-head b').textContent = t('question') + ' ' + (i + 1); }); };
+      };
+      addQ();
+      $('#p-addq', v).onclick = addQ;
       $('#f-poll', v).onsubmit = async e => {
         e.preventDefault();
-        const options = $$('.opt-in', v).map(x => x.value.trim()).filter(Boolean);
-        if (options.length < 2) return toast(t('min_two_options'));
-        const ok = await guard(async () => { await ST.api.createPoll({ ...aud(), question: $('#p-q', v).value, options, anonymous: $('#p-anon', v).checked }); return true; });
+        const title = $('#p-q', v).value.trim();
+        const blocks = $$('.pq', v);
+        const questions = blocks.map(b => ({ q: b.querySelector('.pq-text').value.trim() || (blocks.length === 1 ? title : ''), options: [...b.querySelectorAll('.opt-in')].map(x => x.value.trim()).filter(Boolean) }));
+        if (questions.some(q => !q.q)) return toast(t('fill_questions'));
+        if (questions.some(q => q.options.length < 2)) return toast(t('min_two_options'));
+        const id = await guard(() => ST.api.createPoll2({ ...aud(), title, questions, anonymous: $('#p-anon', v).checked }));
+        if (id && ST.api.translate) ST.api.translate('poll', id).catch(() => { });
+        const ok = !!id;
         if (ok) { toast(t('published'), 'good'); ST.tab = 'home'; render(); }
       };
     }
@@ -1072,6 +1146,7 @@
     const ok = await guard(async () => { await ST.api.impersonate(email, id); return true; });
     if (ok) { closeSheet(); ST.tab = 'home'; await boot(); toast(t('imp_done', { name: name || email }), 'good'); }
   };
+  AL.trNeed = trNeed;
   AL.ui = { ST, $, $$, esc, t, header, bindBack, openSheet, closeSheet, guard, toast, icon, fDate, fTime, fAgo, fDateLong, render, pName, dName, gName, place, initials, annCard, bindAnn, targetProjects, boot: () => boot(), updateBadges: () => updateBadges(), companyCard, statusPill, scopeLabel };
 
   // ---------- старт ----------

@@ -4,6 +4,7 @@
   const add = (lang, o) => { I[lang] = Object.assign(I[lang] || {}, o); };
 
   add('uk', {
+    tr_auto: 'Перекладено автоматично з: {lang} · показати оригінал', tr_show_translation: 'Показати переклад', poll_n_questions: 'питань: {n}', answer_all: 'Дайте відповідь на всі питання', poll_title: 'Назва опитування', add_question: 'Додати питання', question_ph: 'Питання', question_ph_first: 'Питання (якщо одне — можна залишити порожнім)', fill_questions: 'Заповніть текст кожного питання',
     k_no_group: 'Без групи', k_no_group_sub: 'працівники без зміни/бригади', k_acks: 'Ознайомлення', k_acks_sub: 'за 90 днів, документів: {n}', k_invited: 'За запрошенням', k_invited_sub: 'зареєстровані з посилання', k_former: 'Колишні',
     tab_comms: 'Комунікати', create_history: 'Історія', create_announcement: 'Новий комунікат', comms_all: 'Усі комунікати',
     role_owner: 'Власник (нагляд)', role_director: 'Директор операційний', role_former: 'Колишній працівник', role_candidate: 'Кандидат', role_manager: 'Керівник (Kierownik)',
@@ -66,6 +67,7 @@
   });
 
   add('pl', {
+    tr_auto: 'Przetłumaczono automatycznie z: {lang} · pokaż oryginał', tr_show_translation: 'Pokaż tłumaczenie', poll_n_questions: 'pytań: {n}', answer_all: 'Odpowiedz na wszystkie pytania', poll_title: 'Tytuł ankiety', add_question: 'Dodaj pytanie', question_ph: 'Pytanie', question_ph_first: 'Pytanie (jeśli jedno — może zostać puste)', fill_questions: 'Uzupełnij treść każdego pytania',
     k_no_group: 'Bez grupy', k_no_group_sub: 'pracownicy bez zmiany/brygady', k_acks: 'Zapoznania', k_acks_sub: 'z 90 dni, dokumentów: {n}', k_invited: 'Z zaproszenia', k_invited_sub: 'zarejestrowani z linku', k_former: 'Byli',
     tab_comms: 'Komunikaty', create_history: 'Historia', create_announcement: 'Nowy komunikat', comms_all: 'Wszystkie komunikaty',
     role_owner: 'Właściciel (podgląd)', role_director: 'Dyrektor operacyjny', role_former: 'Były pracownik', role_candidate: 'Kandydat', role_manager: 'Kierownik',
@@ -128,6 +130,7 @@
   });
 
   add('en', {
+    tr_auto: 'Auto-translated from: {lang} · show original', tr_show_translation: 'Show translation', poll_n_questions: '{n} questions', answer_all: 'Please answer all questions', poll_title: 'Poll title', add_question: 'Add question', question_ph: 'Question', question_ph_first: 'Question (if only one, can stay empty)', fill_questions: 'Fill in the text of each question',
     k_no_group: 'No group', k_no_group_sub: 'workers without shift/brigade', k_acks: 'Acknowledgements', k_acks_sub: 'last 90 days, documents: {n}', k_invited: 'Via invitation', k_invited_sub: 'registered via link', k_former: 'Former',
     tab_comms: 'Messages', create_history: 'History', create_announcement: 'New message', comms_all: 'All messages',
     role_owner: 'Owner (overview)', role_director: 'Operations director', role_former: 'Former employee', role_candidate: 'Candidate', role_manager: 'Manager',

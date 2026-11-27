@@ -194,7 +194,9 @@
       e.preventDefault();
       if (!sel.size) return toast(t('tg_pick'), 'bad');
       const btn = e.submitter || el.querySelector('#f-cm button.primary'); btn.disabled = true;
-      const ok = await guard(async () => { await ST.api.createAnnouncement2({ targets: [...sel.values()], title: el.querySelector('#cm-title').value, body: el.querySelector('#cm-body').value, kind: st.kind, require_ack: ackBox.checked, pin_days: Number(pin.value) }); return true; });
+      const id = await guard(() => ST.api.createAnnouncement2({ targets: [...sel.values()], title: el.querySelector('#cm-title').value, body: el.querySelector('#cm-body').value, kind: st.kind, require_ack: ackBox.checked, pin_days: Number(pin.value) }));
+      const ok = !!id;
+      if (id && ST.api.translate) ST.api.translate('announcement', id).catch(() => { });
       btn.disabled = false;
       if (ok) { toast(t('published'), 'good'); ST.createSeg = 'history'; render(); }
     };

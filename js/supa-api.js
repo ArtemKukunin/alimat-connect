@@ -261,6 +261,13 @@
     async consentTexts(lang) { return rpc('consent_texts', { p_lang: lang }); },
     async setConsent(kind, granted) { return rpc('set_consent', { p_kind: kind, p_granted: !!granted }); },
     async saveConsentDoc(o) { return rpc('save_consent_doc', { p_kind: o.kind, p_lang: o.lang, p_title: o.title, p_body: o.body, p_new_version: !!o.new_version }); },
+    async createPoll2(o) { return rpc('create_poll2', { p_scope: o.scope, p_project: o.project_id || null, p_department: o.department_id || null, p_group: o.group_id || null, p_title: o.title, p_questions: o.questions, p_anonymous: !!o.anonymous }); },
+    async vote2(id, answers) { await rpc('vote2', { p_poll: id, p_answers: answers }); },
+    async translate(type, id) {
+      const r = await sb.functions.invoke('translate', { body: { type, id } });
+      if (r.error) throw err(r.error);
+      return r.data || {};
+    },
     async consentDocs() { return q(sb.from('consent_docs').select('*').order('kind').order('version', { ascending: false }).order('lang')); },
     async consentReport(pid) { return rpc('consent_report', { p_project: pid || null }); },
     async dismissEmployee(id, reason) { return rpc('dismiss_employee', { p_user: id, p_reason: reason }); },
