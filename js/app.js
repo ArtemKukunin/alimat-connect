@@ -133,7 +133,7 @@
     let lb = $('#top-logout');
     if (!lb) { lb = document.createElement('button'); lb.id = 'top-logout'; lb.className = 'top-btn ghost'; $('.top').appendChild(lb); }
     lb.innerHTML = `${icon('logout')}<span>${t('logout')}</span>`; lb.setAttribute('aria-label', t('logout'));
-    lb.onclick = () => openSheet(`<h2>${t('logout_q')}</h2><p class="muted">${esc(me ? me.full_name : '')}</p><div class="actions"><button class="btn primary" id="lo-yes">${icon('logout')}${t('logout')}</button><button class="btn" data-close>${t('cancel')}</button></div>`, el => { el.querySelector('#lo-yes').onclick = async () => { closeSheet(); if (ST.api.impersonating && ST.api.impersonating()) { try { await ST.api.stopImpersonation(); } catch (e) { /* */ } } await logout(); }; });
+    lb.onclick = () => openSheet(`<h2>${t('logout_q')}</h2><p class="muted">${esc(me ? me.full_name : '')}</p><div class="actions"><button class="btn primary" id="lo-yes">${icon('logout')}${t('logout')}</button><button class="btn" data-close>${t('cancel')}</button></div>`, el => { el.querySelector('#lo-yes').onclick = async () => { closeSheet(); if (ST.api.impersonating && ST.api.impersonating()) { try { await ST.api.stopImpersonation(); } catch (e) { /* */ } } await logout(); }; }, { center: true });
     hb.onclick = () => { ST.tab = 'library'; ST.libSeg = 'guides'; ST.guide = null; ST.folder = null; ST.docPerson = null; ST.detail = null; render(); };
     if (ST.api.mode === 'demo' && me) {
       $('#demobar').innerHTML = `<span class="demo-tag">${t('demo')}</span><span class="demo-who">${esc(me.full_name)} · ${esc(t('role_' + me.role))}</span><button class="link" id="demo-switch">${t('demo_switch')}</button>`;
@@ -180,8 +180,9 @@
   function setBadge(id, n) { const b = $(`[data-badge="${id}"]`); if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; } }
 
   // ---------- нижня панель (sheet) ----------
-  function openSheet(html, onMount) {
+  function openSheet(html, onMount, opts) {
     const s = $('#sheet');
+    s.classList.toggle('center', !!(opts && opts.center));
     s.innerHTML = `<div class="sheet-back" data-close></div><div class="sheet-card" role="dialog" aria-modal="true"><button class="sheet-x iconbtn" data-close aria-label="${t('close')}">×</button>${html}</div>`;
     s.hidden = false; document.body.classList.add('noscroll');
     $$('[data-close]', s).forEach(x => x.onclick = closeSheet);
