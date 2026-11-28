@@ -131,6 +131,7 @@
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   };
   const icon = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
@@ -354,6 +355,7 @@
       AL.can.invites(me) && ['invites', 'plus', t('menu_invites')],
       AL.can.analytics(me) && ['analytics', 'chart', t('menu_analytics')],
       AL.can.structure(me) && ['structure', 'tree', t('menu_structure')],
+      AL.can.housing && AL.can.housing(me) && ['housing', 'home', t('menu_housing')],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people', t('menu_invstats')],
       AL.can.audit(me) && ['audit', 'log', t('menu_audit')],
     ].filter(Boolean);
@@ -469,6 +471,7 @@
     v.innerHTML = `${header(hello, [me.position || t('role_' + me.role), place(me)].filter(Boolean).join(' · '))}
       ${blockBanner()}
       ${showCoord ? coordCard(coords) : ''}
+      ${['worker', 'leader'].includes(me.role) ? '<div id="my-home"></div>' : ''}
       ${cabinetOf(me) !== 'worker' ? quickTiles(me) : ''}
       ${myGuides.length ? `<div class="card guides-home"><h3>${icon('book')}${t('home_guides')}</h3><p class="muted small">${t('home_guides_sub')}</p>
         <div class="list">${myGuides.map(g => { const due = g.require_ack && (g.acked_version || 0) < g.version; return `<button class="row" data-hg="${g.id}"><span class="grow"><b>${esc(g.title)}</b><small>${esc(g.summary || '')}</small></span>${due ? `<span class="pill amber">${t('guide_need_ack')}</span>` : `<span class="pill green">${icon('check', 'sm')}</span>`}</button>`; }).join('')}</div>
@@ -486,6 +489,7 @@
     const ag = $('#all-guides', v); if (ag) ag.onclick = () => { ST.tab = 'library'; ST.libSeg = 'guides'; ST.guide = null; render(); };
     const fd = $('#go-fd', v); if (fd) fd.onclick = () => { ST.tab = 'firstday'; render(); };
     bindAnn(v, anns);
+    if (AL.housing) AL.housing.myCard($('#my-home', v));
     const ac = $('#all-comms', v); if (ac) ac.onclick = () => { ST.tab = 'create'; ST.createSeg = 'history'; render(); };
     $$('[data-done]', v).forEach(b => b.onclick = async () => { await guard(() => ST.api.completeTask(b.dataset.done)); toast(t('task_done_toast'), 'good'); render(); });
     $$('[data-vote]', v).forEach(f => f.onsubmit = async e => {
@@ -866,6 +870,7 @@
       <dt>${t('workplace')}</dt><dd>${esc(place(u) || '—')}</dd>
       ${u.role === 'former' ? `<dt>${t('former_since')}</dt><dd>${esc(fDate(u.dismissed_at))}${u.last_project_id ? ' · ' + esc(pName(u.last_project_id)) : ''}</dd>` : ''}<dt>${t('work_function')}</dt><dd>${u.work_function ? esc(t('fn_' + u.work_function)) : '—'}</dd><dt>${t('status')}</dt><dd>${u.status === 'newcomer' ? t('newcomer') : t('working')}</dd>
       ${blk !== 'none' ? `<dt>${t('block')}</dt><dd class="bad">${t('block_' + blk)}${u.blocked_until ? ' · ' + t('until_date', { date: fDate(u.blocked_until) }) : ''}<br><small>${esc(u.block_reason || '')}</small></dd>` : ''}</dl>
+      ${AL.can.housing && AL.can.housing(me) && ['worker', 'leader', 'manager', 'former'].includes(u.role) ? '<div id="ph-slot"></div>' : ''}
       <div class="actions">
         ${activate ? `<button class="btn" id="act">${icon('check')}${t('mark_started')}</button>` : ''}
         ${task ? `<button class="btn" id="tsk">${icon('task')}${t('give_task')}</button>` : ''}
@@ -883,6 +888,7 @@
       if (b('act')) b('act').onclick = async () => { const ok = await guard(async () => { await ST.api.updateUser(u.id, { role: u.role, project_id: u.project_id, department_id: u.department_id, group_id: u.group_id, position: u.position, status: 'active' }); return true; }); if (ok) { closeSheet(); toast(t('saved'), 'good'); render(); } };
       if (b('tsk')) b('tsk').onclick = () => { closeSheet(); ST.prefill = u.id; ST.createSeg = 'task'; ST.tab = 'create'; render(); };
       if (b('imp')) b('imp').onclick = () => AL.impersonate(u.email, u.id, u.full_name);
+      const phs = $('#ph-slot', el); if (phs && AL.housing) AL.housing.personBlock(phs, u);
       if (b('place')) b('place').onclick = () => AL.builder.placeForm(pf, u);
       if (b('acks')) b('acks').onclick = () => AL.comms.personAcks(pf, u);
       if (b('rehire')) b('rehire').onclick = () => AL.builder.rehireForm(pf, u);
@@ -955,6 +961,7 @@
       AL.can.onboarding(me) && ['onboarding', 'flag'],
       AL.can.invites(me) && ['invites', 'key'],
       AL.can.structure(me) && ['structure', 'tree'],
+      AL.can.housing && AL.can.housing(me) && ['housing', 'home'],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people'],
       ['consents', 'lock'],
       AL.isGlobal(me) && ['accounts', 'people'],

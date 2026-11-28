@@ -268,6 +268,14 @@
       if (r.error) throw err(r.error);
       return r.data || {};
     },
+    async housingOverview(pid) { return rpc('housing_overview', { p_project: pid }); },
+    async personHousing(uid) { return rpc('person_housing', { p_user: uid || null }); },
+    async saveHostel(o) { return rpc('save_hostel', { p_id: o.id || null, p_name: o.name, p_address: o.address, p_lat: o.lat ?? null, p_lng: o.lng ?? null, p_project_ids: o.project_ids, p_contact: o.contact || null, p_note: o.note || null, p_active: o.active !== false }); },
+    async saveRoom(o) { return rpc('save_room', { p_id: o.id || null, p_hostel: o.hostel_id || null, p_name: o.name, p_beds: Number(o.beds), p_sort: o.sort == null ? null : Number(o.sort), p_active: o.active !== false }); },
+    async setResidence(o) { return rpc('set_residence', { p_user: o.user_id, p_hostel: o.hostel_id || null, p_room: o.room_id || null, p_address: o.address || null, p_lat: o.lat ?? null, p_lng: o.lng ?? null, p_from: o.date_from || null, p_to: o.date_to || null, p_note: o.note || null }); },
+    async endResidence(id, to, cancel) { await rpc('end_residence', { p_id: id, p_to: to || null, p_cancel: !!cancel }); },
+    async saveStop(o) { return rpc('save_stop', { p_id: o.id || null, p_project: o.project_id || null, p_name: o.name, p_address: o.address || null, p_lat: o.lat ?? null, p_lng: o.lng ?? null, p_departures: o.departures || [], p_note: o.note || null, p_sort: o.sort == null ? null : Number(o.sort), p_active: o.active !== false }); },
+    async setUserStop(uid, sid) { await rpc('set_user_stop', { p_user: uid, p_stop: sid || null }); },
     async consentDocs() { return q(sb.from('consent_docs').select('*').order('kind').order('version', { ascending: false }).order('lang')); },
     async consentReport(pid) { return rpc('consent_report', { p_project: pid || null }); },
     async dismissEmployee(id, reason) { return rpc('dismiss_employee', { p_user: id, p_reason: reason }); },

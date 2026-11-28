@@ -505,3 +505,19 @@ button.pill { border: 0; cursor: pointer; }
 .pq { gap: 6px; }
 .pq-head { display: flex; align-items: center; justify-content: space-between; }
 .pq-opts { display: flex; flex-direction: column; gap: 6px; }
+/* мешкання і транспорт */
+.map-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.map-btns .btn { text-decoration: none; }
+.loc { display: flex; flex-direction: column; gap: 6px; }
+.loc-row { display: flex; gap: 8px; } .loc-row input { flex: 1; min-width: 0; }
+.loc-res { display: flex; flex-direction: column; gap: 4px; }
+.loc-res .row { text-align: left; font-size: 13.5px; }
+.hostel, .stop { display: flex; flex-direction: column; gap: 8px; }
+.g-row.room .grow { font-size: 14px; }
+.link.who { background: none; border: 0; padding: 0; color: var(--ink); font-weight: 600; text-decoration: underline dotted; cursor: pointer; }
+.housing-card { display: flex; flex-direction: column; gap: 6px; }
+.housing-card h3, .my-home h3 { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; }
+.hrow { display: flex; flex-direction: column; gap: 2px; }
+.hrow.planned { border-left: 3px solid var(--accent); padding-left: 8px; }
+.card.my-home { border-left: 5px solid var(--info); display: flex; flex-direction: column; gap: 6px; }
+.dep-line { display: grid; grid-template-columns: 1fr 120px; gap: 8px; margin-bottom: 6px; }
