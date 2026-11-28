@@ -624,6 +624,51 @@
     async savePerson(o) { S.persons = S.persons || []; const id = o.id || uid(); S.persons = S.persons.filter(p => p.id !== id).concat([{ ...o, id, full_name: (o.first_name + ' ' + (o.last_name || '')).trim() }]); save(); return id; },
     async setStay() { return uid(); }, async endStay() { }, async setPersonStop() { },
     async setStayPrice() { }, async addHousingNote() { return uid(); }, async housingNotes() { return delay([]); },
+    // ----- табель і зарплати (демо: спрощений розрахунок у браузері) -----
+    async timesheetDay(pid, did, gid, date) {
+      const m = me(); S.hours = S.hours || []; S.pieces = S.pieces || [];
+      const staff = m.role !== 'leader', led = m.role === 'leader' ? AL.groupsLedBy(m) : null;
+      const ppl = S.users.filter(u => u.project_id === pid && ['worker', 'leader'].includes(u.role) && (!did || u.department_id === did) && (!gid || u.group_id === gid) && (!led || led.includes(u.group_id)));
+      return delay({ staff, show_money: staff, can_approve: ['manager', 'admin_project', ...AL.GLOBAL].includes(m.role), can_fix: ['hr', 'admin_project', ...AL.GLOBAL].includes(m.role),
+        people: ppl.map(u => { const e = S.hours.find(h => h.user_id === u.id && h.work_date === date && !h.voided); return { id: u.id, name: u.full_name, position: u.position, employee_no: u.employee_no, group_id: u.group_id, group: (S.groups.find(g => g.id === u.group_id) || {}).name, department: (S.departments.find(d => d.id === u.department_id) || {}).name, can_enter: true, entry: e ? { ...e, by: m.full_name } : null }; }),
+        pieces: S.pieces.filter(x => x.project_id === pid && x.work_date === date && !x.voided).map(x => ({ ...x, group: (S.groups.find(g => g.id === x.group_id) || {}).name, people: S.hours.filter(h => h.piece_id === x.id && !h.voided).length })) });
+    },
+    async saveHours(date, rows) { S.hours = S.hours || []; let n = 0; rows.forEach(r => { const u = S.users.find(x => x.id === r.user_id); let e = S.hours.find(h => h.user_id === r.user_id && h.work_date === date); if (e && e.status === 'approved') return; if (!e) { e = { id: uid(), user_id: r.user_id, work_date: date, status: 'submitted', pct: 100, project_id: u.project_id, department_id: u.department_id, group_id: u.group_id }; S.hours.push(e); } e.hours = r.hours || 0; e.voided = !r.hours; e.piece_id = null; n++; }); save(); return { saved: n, locked: 0 }; },
+    async savePiece(o) { S.pieces = S.pieces || []; S.hours = S.hours || []; const id = o.id || uid(); S.pieces = S.pieces.filter(x => x.id !== id).concat([{ id, project_id: o.project_id, department_id: o.department_id, group_id: o.group_id, work_date: o.date, kg: Number(o.kg), price_kg: Number(o.price), note: o.note }]);
+      S.hours.filter(h => h.piece_id === id).forEach(h => { h.voided = true; });
+      o.rows.forEach(r => { const u = S.users.find(x => x.id === r.user_id); let e = S.hours.find(h => h.user_id === r.user_id && h.work_date === o.date); if (!e) { e = { id: uid(), user_id: r.user_id, work_date: o.date, status: 'submitted', project_id: u.project_id, department_id: u.department_id, group_id: u.group_id }; S.hours.push(e); } Object.assign(e, { hours: r.hours, pct: r.pct, piece_id: id, voided: false }); });
+      save(); return id; },
+    async voidPiece(id) { (S.pieces || []).forEach(x => { if (x.id === id) x.voided = true; }); (S.hours || []).forEach(h => { if (h.piece_id === id) h.voided = true; }); save(); },
+    async approveHours(ids) { let n = 0; (S.hours || []).forEach(h => { if (ids.includes(h.id) && h.status === 'submitted') { h.status = 'approved'; n++; } }); save(); return n; },
+    async unapproveHours(ids) { let n = 0; (S.hours || []).forEach(h => { if (ids.includes(h.id) && h.status === 'approved') { h.status = 'submitted'; n++; } }); save(); return n; },
+    async hoursList(pid, from, to) { return delay((S.hours || []).filter(h => h.project_id === pid && !h.voided && h.work_date >= from && h.work_date <= to).map(h => { const u = S.users.find(x => x.id === h.user_id) || {}; return { user_id: h.user_id, name: u.full_name, employee_no: u.employee_no, date: h.work_date, hours: h.hours, status: h.status, piece: !!h.piece_id, pct: h.pct, rate: this._rate(h.user_id, h.work_date) }; })); },
+    _rate(u, d) { const r = (S.rates || []).filter(x => x.user_id === u && x.from <= d).sort((a, b) => b.from.localeCompare(a.from))[0]; return r ? r.rate : null; },
+    _calc(uid_, month, pending) {
+      const m0 = month.slice(0, 7), dim = new Date(+m0.slice(0, 4), +m0.slice(5, 7), 0).getDate();
+      const hs = (S.hours || []).filter(h => h.user_id === uid_ && !h.voided && h.work_date.startsWith(m0));
+      const ok = hs.filter(h => h.status === 'approved' || pending);
+      const segs = {}; ok.filter(h => !h.piece_id).forEach(h => { const r = this._rate(uid_, h.work_date), k = [h.group_id, r, h.status].join('|'); const g = segs[k] || (segs[k] = { group: (S.groups.find(x => x.id === h.group_id) || {}).name, rate: r, status: h.status, from: h.work_date, to: h.work_date, hours: 0, days: 0, amount: 0 }); g.hours += +h.hours; g.days++; g.amount += (r || 0) * h.hours; if (h.work_date < g.from) g.from = h.work_date; if (h.work_date > g.to) g.to = h.work_date; });
+      const pieces = ok.filter(h => h.piece_id).map(h => { const b = S.pieces.find(x => x.id === h.piece_id), n = S.hours.filter(x => x.piece_id === b.id && !x.voided).length; return { date: h.work_date, kg: b.kg, price_kg: b.price_kg, people: n, pct: h.pct, hours: h.hours, status: h.status, amount: Math.round(b.kg * b.price_kg / n * h.pct) / 100 }; });
+      const items = (S.payItems || []).filter(i => i.user_id === uid_ && !i.cancelled && i.date.startsWith(m0));
+      const fixed = (S.payFixed || []).filter(f => f.user_id === uid_ && f.from <= m0 + '-' + dim && (!f.to || f.to >= m0 + '-01') && f.amount > 0).map(f => ({ ...f, monthly: f.amount, amount: f.amount }));
+      const payouts = (S.payouts || []).filter(o => o.user_id === uid_ && !o.cancelled && o.period.startsWith(m0));
+      const sum = (a, f) => a.reduce((n, x) => n + Number(f(x)), 0);
+      const sl = Object.values(segs), hourly = sum(sl.filter(g => g.status === 'approved'), g => g.amount), piece = sum(pieces.filter(p => p.status === 'approved'), p => p.amount);
+      const bonus = sum(items.filter(i => i.kind === 'bonus'), i => i.amount), fine = sum(items.filter(i => i.kind === 'fine'), i => i.amount), ded = sum(items.filter(i => i.kind === 'deduction'), i => i.amount) + sum(fixed, f => f.amount);
+      const earned = hourly + piece + bonus, due = earned - fine - ded, paid = sum(payouts, o => o.amount);
+      return { month: m0 + '-01', hours: sum(hs.filter(h => h.status === 'approved'), h => h.hours), hours_pending: sum(hs.filter(h => h.status === 'submitted'), h => h.hours), segments: sl, pieces, items, fixed, payouts, no_rate: sl.filter(g => g.rate == null).length,
+        total: { hourly, piece, bonus, earned, fine, deductions: ded, due, paid, remaining: due - paid } };
+    },
+    async payStatement(id, month) { const m = me(), u = S.users.find(x => x.id === id); const staff = AL.can.payroll(m); if (!staff && !u.pay_visible) { const e = new Error('HIDDEN'); e.code = 'HIDDEN'; throw e; }
+      return delay({ ...this._calc(id, month, staff), self: m.id === id, staff, can_edit: staff, can_visible: staff, pay_visible: !!u.pay_visible, name: u.full_name, rate: this._rate(id, new Date().toISOString().slice(0, 10)), rates: (S.rates || []).filter(r => r.user_id === id).slice().reverse(), fixed_now: (S.payFixed || []).filter(f => f.user_id === id && !f.to) }); },
+    async payOverview(pid, month) { return delay(S.users.filter(u => u.project_id === pid && ['worker', 'leader'].includes(u.role)).map(u => { const c = this._calc(u.id, month, true); return { id: u.id, name: u.full_name, employee_no: u.employee_no, group: (S.groups.find(g => g.id === u.group_id) || {}).name, pay_visible: !!u.pay_visible, rate: this._rate(u.id, new Date().toISOString().slice(0, 10)), calc: { hours: c.hours, hours_pending: c.hours_pending, no_rate: c.no_rate, total: c.total } }; })); },
+    async setPayRate(id, rate, from, note) { (S.rates = S.rates || []).push({ user_id: id, rate: Number(rate), from, note, by: me().full_name }); save(); },
+    async addPayItem(id, kind, amount, date, reason) { (S.payItems = S.payItems || []).push({ id: uid(), user_id: id, kind, amount: Number(amount), date, reason, by: me().full_name }); save(); },
+    async cancelPayItem(id) { (S.payItems || []).forEach(i => { if (i.id === id) i.cancelled = true; }); save(); },
+    async setPayFixed(id, kind, amount, from, note) { S.payFixed = S.payFixed || []; S.payFixed.forEach(f => { if (f.user_id === id && f.kind === kind && !f.to) f.to = from; }); S.payFixed.push({ id: uid(), user_id: id, kind, amount: Number(amount), from, note }); save(); },
+    async addPayout(id, period, amount, paidOn, method, kind, note) { (S.payouts = S.payouts || []).push({ id: uid(), user_id: id, period, amount: Number(amount), paid_on: paidOn, method, kind, note, by: me().full_name }); save(); },
+    async cancelPayout(id) { (S.payouts || []).forEach(o => { if (o.id === id) o.cancelled = true; }); save(); },
+    async setPayVisible(ids, on) { let n = 0; S.users.forEach(u => { if (ids.includes(u.id)) { u.pay_visible = !!on; n++; } }); save(); return n; },
     async transportOverview() { return delay({ can_edit: true, routes: (S.routes || []).map(r => ({ ...r, stops: (r.stops || []).map(x => ({ ...((S.stops || []).find(s => s.id === x.stop_id) || {}), ...x })) })) }); },
     async myTransport() { return delay({ routes: [], driving: [] }); },
     async saveRoute(o) { S.routes = S.routes || []; const id = o.id || uid(); S.routes = S.routes.filter(r => r.id !== id).concat([{ ...o, id }]); save(); return id; },

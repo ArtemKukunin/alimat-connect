@@ -356,6 +356,9 @@
       AL.can.analytics(me) && ['analytics', 'chart', t('menu_analytics')],
       AL.can.structure(me) && ['structure', 'tree', t('menu_structure')],
       AL.can.housing && AL.can.housing(me) && ['housing', 'home', t('menu_housing')],
+      AL.can.timesheet && AL.can.timesheet(me) && ['timesheet', 'clock', t('menu_timesheet')],
+      AL.can.payroll && AL.can.payroll(me) && ['payroll', 'chart', t('menu_payroll')],
+      ['export', 'sheet', t('menu_export')],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people', t('menu_invstats')],
       AL.can.audit(me) && ['audit', 'log', t('menu_audit')],
     ].filter(Boolean);
@@ -471,7 +474,7 @@
     v.innerHTML = `${header(hello, [me.position || t('role_' + me.role), place(me)].filter(Boolean).join(' · '))}
       ${blockBanner()}
       ${showCoord ? coordCard(coords) : ''}
-      ${['worker', 'leader'].includes(me.role) ? '<div id="my-home"></div>' : ''}
+      ${['worker', 'leader'].includes(me.role) ? '<div id="my-pay"></div><div id="my-home"></div>' : ''}
       ${cabinetOf(me) !== 'worker' ? quickTiles(me) : ''}
       ${myGuides.length ? `<div class="card guides-home"><h3>${icon('book')}${t('home_guides')}</h3><p class="muted small">${t('home_guides_sub')}</p>
         <div class="list">${myGuides.map(g => { const due = g.require_ack && (g.acked_version || 0) < g.version; return `<button class="row" data-hg="${g.id}"><span class="grow"><b>${esc(g.title)}</b><small>${esc(g.summary || '')}</small></span>${due ? `<span class="pill amber">${t('guide_need_ack')}</span>` : `<span class="pill green">${icon('check', 'sm')}</span>`}</button>`; }).join('')}</div>
@@ -490,6 +493,7 @@
     const fd = $('#go-fd', v); if (fd) fd.onclick = () => { ST.tab = 'firstday'; render(); };
     bindAnn(v, anns);
     if (AL.housing) AL.housing.myCard($('#my-home', v));
+    if (AL.pay) AL.pay.myCard($('#my-pay', v));
     const ac = $('#all-comms', v); if (ac) ac.onclick = () => { ST.tab = 'create'; ST.createSeg = 'history'; render(); };
     $$('[data-done]', v).forEach(b => b.onclick = async () => { await guard(() => ST.api.completeTask(b.dataset.done)); toast(t('task_done_toast'), 'good'); render(); });
     $$('[data-vote]', v).forEach(f => f.onsubmit = async e => {
@@ -874,6 +878,7 @@
       <div class="actions">
         ${activate ? `<button class="btn" id="act">${icon('check')}${t('mark_started')}</button>` : ''}
         ${task ? `<button class="btn" id="tsk">${icon('task')}${t('give_task')}</button>` : ''}
+        ${AL.can.payroll && AL.can.payroll(me) && ['worker', 'leader'].includes(u.role) ? `<button class="btn" id="pay">${icon('chart')}${t('pay_btn')}</button>` : ''}
         ${me.role === 'superadmin' && u.id !== me.id ? `<button class="btn" id="imp">${icon('eye')}${t('imp_as')}</button>` : ''}
         ${AL.canPersonalDocs(me, u, false) ? `<button class="btn" id="docs">${icon('folder')}${t('docs_person_btn')}</button>` : ''}
         ${AL.can.build(me, u.project_id) && ['worker', 'leader', 'manager'].includes(u.role) ? `<button class="btn" id="place">${icon('tree')}${t('place_set')}</button>` : ''}
@@ -886,6 +891,7 @@
       const pf = $('#pform', el);
       const b = id => $('#' + id, el);
       if (b('act')) b('act').onclick = async () => { const ok = await guard(async () => { await ST.api.updateUser(u.id, { role: u.role, project_id: u.project_id, department_id: u.department_id, group_id: u.group_id, position: u.position, status: 'active' }); return true; }); if (ok) { closeSheet(); toast(t('saved'), 'good'); render(); } };
+      if (b('pay')) b('pay').onclick = () => AL.pay.openStatement(u.id);
       if (b('tsk')) b('tsk').onclick = () => { closeSheet(); ST.prefill = u.id; ST.createSeg = 'task'; ST.tab = 'create'; render(); };
       if (b('imp')) b('imp').onclick = () => AL.impersonate(u.email, u.id, u.full_name);
       const phs = $('#ph-slot', el); if (phs && AL.housing) AL.housing.personBlock(phs, u);
@@ -962,8 +968,11 @@
       AL.can.invites(me) && ['invites', 'key'],
       AL.can.structure(me) && ['structure', 'tree'],
       AL.can.housing && AL.can.housing(me) && ['housing', 'home'],
+      AL.can.timesheet && AL.can.timesheet(me) && ['timesheet', 'clock'],
+      AL.can.payroll && AL.can.payroll(me) && ['payroll', 'chart'],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people'],
       ['consents', 'lock'],
+      ['export', 'sheet'],
       AL.isGlobal(me) && ['accounts', 'people'],
       AL.can.audit(me) && ['audit', 'log'],
       ['profile', 'user'],
@@ -981,6 +990,7 @@
       <button class="card row-card" id="my-docs">${icon('folder')}<span class="grow"><b>${t('docs_mine')}</b><small>${t('docs_mine_sub')}</small></span></button>
       <button class="card row-card" id="my-consents">${icon('lock')}<span class="grow"><b>${t('menu_consents')}</b><small>${t('menu_consents_sub')}</small></span></button>
       ${!AL.OUTSIDE.includes(me.role) ? `<button class="card row-card" id="my-acks">${icon('check')}<span class="grow"><b>${t('my_acks')}</b><small>${t('my_acks_sub')}</small></span></button>` : ''}
+      ${me.pay_visible || (AL.can.payroll && AL.can.payroll(me) && ['worker','leader'].includes(me.role)) ? `<button class="card row-card" id="my-pay-p">${icon('chart')}<span class="grow"><b>${t('pay_my')}</b><small>${t('pay_my_sub')}</small></span></button>` : ''}
       ${ST.api.mode !== 'demo' ? `<button class="card row-card" id="qr-login">${icon('phone')}<span class="grow"><b>${t('qr_login')}</b><small>${t('qr_login_sub')}</small></span></button>` : ''}
       <div id="prof-coord"></div>
       ${companyCard(true)}
@@ -1003,6 +1013,7 @@
     };
     $('#my-consents', v).onclick = () => { ST.tab = 'consents'; render(); };
     const ma = $('#my-acks', v); if (ma) ma.onclick = () => AL.comms.myAcksSheet();
+    const mp = $('#my-pay-p', v); if (mp) mp.onclick = () => AL.pay.openStatement(me.id);
     $('#my-docs', v).onclick = () => { ST.tab = 'library'; ST.libSeg = 'docs'; ST.docPerson = me.id; render(); };
     $('#cpid', v).onclick = () => { const i = $('#myid', v); if (navigator.clipboard) navigator.clipboard.writeText(me.id).then(() => toast(t('copied'), 'good')).catch(() => { i.select(); toast(t('copy_manual')); }); else { i.select(); toast(t('copy_manual')); } };
   }
