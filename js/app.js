@@ -1154,7 +1154,7 @@
     if (ok) { closeSheet(); ST.tab = 'home'; await boot(); toast(t('imp_done', { name: name || email }), 'good'); }
   };
   AL.trNeed = trNeed;
-  AL.ui = { ST, $, $$, esc, t, header, bindBack, openSheet, closeSheet, guard, toast, icon, fDate, fTime, fAgo, fDateLong, render, pName, dName, gName, place, initials, annCard, bindAnn, targetProjects, boot: () => boot(), updateBadges: () => updateBadges(), companyCard, statusPill, scopeLabel };
+  AL.ui = { openPerson, ST, $, $$, esc, t, header, bindBack, openSheet, closeSheet, guard, toast, icon, fDate, fTime, fAgo, fDateLong, render, pName, dName, gName, place, initials, annCard, bindAnn, targetProjects, boot: () => boot(), updateBadges: () => updateBadges(), companyCard, statusPill, scopeLabel };
 
   // ---------- старт ----------
   async function boot() {

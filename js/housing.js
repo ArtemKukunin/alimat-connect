@@ -27,6 +27,26 @@
     const origin = pts[0], mid = (dest === pts[pts.length - 1] ? pts.slice(1, -1) : pts.slice(1)).slice(0, 9);
     return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(origin) + '&destination=' + encodeURIComponent(dest) + (mid.length ? '&waypoints=' + encodeURIComponent(mid.join('|')) : '');
   }
+  const fmtPrice = (v, u) => v == null || v === '' ? '' : `${Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} zł / ${U().t(u === 'day' ? 'per_day' : 'per_month')}`;
+  const priceFields = (prefix, price, unit, ph) => { const { t, esc } = U(); return `<div class="two"><div><label for="${prefix}pr">${t('price_bed')}</label><input id="${prefix}pr" type="number" min="0" step="0.01" value="${price == null ? '' : esc(price)}" placeholder="${esc(ph || '')}"></div>
+    <div><label for="${prefix}pu">${t('price_unit')}</label><select id="${prefix}pu"><option value="month" ${unit !== 'day' ? 'selected' : ''}>${t('per_month')}</option><option value="day" ${unit === 'day' ? 'selected' : ''}>${t('per_day')}</option></select></div></div>`; };
+  const KIND_NOTE = ['damage', 'need', 'info'];
+  async function notesSheet(o, title, onAdd) {
+    const { ST, t, esc, openSheet, guard, toast, fDate, fTime } = U();
+    openSheet(`<h2>${t('notes')}: ${esc(title)}</h2><p class="muted small">${t('notes_hint')}</p><div id="nt"></div>`, el => notesBox(el.querySelector('#nt'), o, onAdd));
+  }
+  async function notesBox(box, o, onAdd) {
+    const { ST, t, esc, guard, toast, fDate, fTime } = U();
+    const list = await ST.api.housingNotes(o).catch(() => []);
+    box.innerHTML = `<form class="form note-form"><div class="chips">${KIND_NOTE.map((k, i) => `<label class="chip nk-${k}"><input type="radio" name="nk" value="${k}" ${i === 2 ? 'checked' : ''}> ${t('nk_' + k)}</label>`).join('')}</div>
+      <textarea rows="2" required maxlength="2000" placeholder="${t('note_ph')}" aria-label="${t('notes')}"></textarea><button class="btn small primary">${t('add_note')}</button></form>
+      <div class="list">${list.map(n => `<div class="row note nk-${n.kind}"><span class="pill nk-${n.kind}">${t('nk_' + n.kind)}</span><span class="grow"><span class="pre">${esc(n.body)}</span><small>${esc(n.author || '')} · ${esc(fDate(n.created_at))} ${esc(fTime(n.created_at))}</small></span></div>`).join('') || `<p class="muted small">${t('notes_empty')}</p>`}</div>`;
+    box.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const ok = await guard(() => ST.api.addHousingNote({ ...o, kind: box.querySelector('input[name=nk]:checked').value, body: box.querySelector('textarea').value }));
+      if (ok) { toast(t('saved'), 'good'); notesBox(box, o, onAdd); if (onAdd) onAdd(); }
+    };
+  }
   const fmtDist = m => m == null ? '' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
   async function geocode(q) {
     const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=pl&accept-language=pl&q=' + encodeURIComponent(q));
@@ -81,7 +101,7 @@
     const pid = ST.hP;
     if (!pid) { v.innerHTML = `${header(t('menu_housing'), null, true)}<div class="empty">${t('no_projects')}</div>`; bindBack(v, 'more'); return; }
     const d = await ST.api.housingOverview(pid);
-    const can = d.can_edit, seg = ['hostels', 'stops', 'own'].includes(ST.hSeg) ? ST.hSeg : 'hostels';
+    const can = d.can_edit, seg = ['hostels', 'stops', 'people'].includes(ST.hSeg) ? ST.hSeg : 'hostels';
     const day = ST.hDate || today();
     const totalBeds = d.hostels.reduce((n, h) => n + h.rooms.reduce((k, r) => k + r.beds, 0), 0);
     const usedBeds = d.hostels.reduce((n, h) => n + h.stays.filter(s => s.room_id && liveAt(s, day)).length, 0);
@@ -90,7 +110,7 @@
       <div class="kpis"><div class="kpi"><small>${t('beds_free')}</small><b>${totalBeds - usedBeds}</b><span>${t('beds_of', { n: totalBeds })} · ${esc(fDate(day))}</span></div>
         <div class="kpi"><small>${t('no_housing')}</small><b>${d.no_housing}</b><span>${t('no_housing_sub')}</span></div>
         <div class="kpi"><small>${t('no_stop')}</small><b>${d.no_stop}</b><span>${t('no_stop_sub')}</span></div></div>
-      <div class="seg">${['hostels', 'stops', 'own'].map(s => `<button class="${seg === s ? 'on' : ''}" data-hs="${s}">${t('hseg_' + s)}</button>`).join('')}</div>
+      <div class="seg">${['hostels', 'stops', 'people'].map(s => `<button class="${seg === s ? 'on' : ''}" data-hs="${s}">${t('hseg_' + s)}</button>`).join('')}</div>
       <div id="h-body"></div>`;
     bindBack(v, 'more');
     v.querySelector('#hp').onchange = e => { ST.hP = e.target.value; render(); };
@@ -109,24 +129,26 @@
           return `<div class="card hostel"><div class="dep-head"><span class="grow"><b>${esc(h.name)}</b><small>${esc(h.address)}</small>${h.contact ? `<small>${icon('phone', 'sm')}${esc(h.contact)}</small>` : ''}</span>
               <span class="pill ${beds - live.filter(s => s.room_id).length > 0 ? 'green' : 'amber'}">${t('beds_free_n', { n: beds - live.filter(s => s.room_id).length, total: beds })}</span>
               ${can ? `<button class="iconbtn sm" data-eh="${h.id}" aria-label="${t('edit')}">${icon('edit')}</button>` : ''}</div>
-            ${mapBtns(h)}
+            ${h.price_bed != null ? `<p class="small">${U().icon('sheet', 'sm')}${t('price_bed')}: <b>${esc(fmtPrice(h.price_bed, h.price_unit))}</b></p>` : ''}
+            <div class="map-btns">${mapBtns(h).replace('<div class="map-btns">', '').replace(/<\/div>$/, '')}<button class="btn small" data-hn="${h.id}">${icon('edit')}${t('notes')}${h.notes_count ? ` (${h.notes_count})` : ''}</button></div>
             ${h.rooms.map(r => { const inR = live.filter(s => s.room_id === r.id); return `<div class="g-row room"><span class="gk">${esc(r.name)}</span>
-              <span class="grow">${inR.map(s => `<button class="link who" data-person="${s.user_id}">${esc(s.name)}</button>${s.date_to ? ` <small>${t('until', { date: fDate(s.date_to) })}</small>` : ''}`).join(', ') || `<small class="muted">${t('room_empty')}</small>`}</span>
+              <span class="grow">${inR.map(s => `<button class="link who" data-person="${s.person_id}">${esc(s.name)}</button>${s.gender ? ` <small>${s.gender === 'f' ? '♀' : '♂'}</small>` : ''}${s.partner_id && inR.some(y => y.person_id === s.partner_id) ? ` <small title="${t('partner')}">💑</small>` : ''}${s.nationality ? ` <small class="muted">${esc(s.nationality)}</small>` : ''}${s.date_to ? ` <small>${t('until', { date: fDate(s.date_to) })}</small>` : ''}`).join(', ') || `<small class="muted">${t('room_empty')}</small>`}</span>
               <span class="pill ${inR.length < r.beds ? 'green' : ''}">${inR.length}/${r.beds}</span>
               ${can ? `<button class="iconbtn sm" data-er="${r.id}" data-h="${h.id}" aria-label="${t('edit')}">${icon('edit')}</button>${inR.length < r.beds ? `<button class="iconbtn sm" data-settle="${r.id}" data-h="${h.id}" aria-label="${t('settle')}">${icon('plus')}</button>` : ''}` : ''}</div>`; }).join('') || `<p class="muted small">${t('no_rooms')}</p>`}
-            ${live.filter(s => !s.room_id).length ? `<p class="small">${t('no_room_assigned')}: ${live.filter(s => !s.room_id).map(s => esc(s.name)).join(', ')}</p>` : ''}
-            ${planned.length ? `<p class="small"><b>${t('planned_in')}:</b> ${planned.map(s => `${esc(s.name)} (${esc(fDate(s.date_from))})`).join(', ')}</p>` : ''}
-            ${leaving.length ? `<p class="small"><b>${t('leaving_7')}:</b> ${leaving.map(s => `${esc(s.name)} (${esc(fDate(s.date_to))})`).join(', ')}</p>` : ''}
+            ${live.filter(s => !s.room_id).length ? `<p class="small">${t('no_room_assigned')}: ${live.filter(s => !s.room_id).map(s => `<button class="link who" data-person="${s.person_id}">${esc(s.name)}</button>`).join(', ')}</p>` : ''}
+            ${planned.length ? `<p class="small"><b>${t('planned_in')}:</b> ${planned.map(s => `<button class="link who" data-person="${s.person_id}">${esc(s.name)}</button> (${esc(fDate(s.date_from))})`).join(', ')}</p>` : ''}
+            ${leaving.length ? `<p class="small"><b>${t('leaving_7')}:</b> ${leaving.map(s => `<button class="link who" data-person="${s.person_id}">${esc(s.name)}</button> (${esc(fDate(s.date_to))})`).join(', ')}</p>` : ''}
             ${can ? `<button class="btn small ghost" data-nr="${h.id}">${icon('plus')}${t('add_room')}</button>` : ''}</div>`;
         }).join('') || `<div class="empty">${t('no_hostels')}</div>`}
         ${can ? `<button class="btn wide" id="nh">${icon('plus')}${t('add_hostel')}</button>` : ''}`;
       body.querySelector('#hd').onchange = e => { ST.hDate = e.target.value; ST.keepScroll = true; render(); };
       const nh = body.querySelector('#nh'); if (nh) nh.onclick = () => editHostel(ctx, { project_ids: [pid] });
       $$('[data-eh]', body).forEach(b => b.onclick = () => editHostel(ctx, d.hostels.find(h => h.id === b.dataset.eh)));
+      $$('[data-hn]', body).forEach(b => b.onclick = () => { const h = d.hostels.find(x => x.id === b.dataset.hn); notesSheet({ hostel_id: h.id }, h.name, () => { }); });
       $$('[data-nr]', body).forEach(b => b.onclick = () => editRoom(ctx, { hostel_id: b.dataset.nr, beds: 4 }));
       $$('[data-er]', body).forEach(b => b.onclick = () => { const h = d.hostels.find(x => x.id === b.dataset.h); editRoom(ctx, { ...h.rooms.find(r => r.id === b.dataset.er), hostel_id: h.id }); });
       $$('[data-settle]', body).forEach(b => b.onclick = () => settleForm(ctx, { hostel_id: b.dataset.h, room_id: b.dataset.settle }));
-      $$('[data-person]', body).forEach(b => b.onclick = () => openPersonHousing(ctx, b.dataset.person));
+      $$('[data-person]', body).forEach(b => b.onclick = () => openPersonCard(b.dataset.person, () => ctx.render()));
     } else if (seg === 'stops') {
       const canT = tr.can_edit; ctx.canT = canT;
       body.innerHTML = `<h2 class="sec">${t('routes')}</h2>
@@ -153,9 +175,20 @@
       const ns = body.querySelector('#ns'); if (ns) ns.onclick = () => editStop(ctx, { project_id: pid, departures: [] });
       $$('[data-es]', body).forEach(b => b.onclick = () => editStop(ctx, d.stops.find(s => s.id === b.dataset.es)));
     } else {
-      body.innerHTML = `<p class="muted small">${t('own_hint')}</p><div class="list">${d.own.map(o => `<div class="row"><span class="grow"><button class="link who" data-person="${o.user_id}"><b>${esc(o.name)}</b></button><small>${esc(o.address || '')}</small></span>
-        <a class="btn small" href="${mapUrl(o)}" target="_blank" rel="noopener">${icon('pin')}${t('map_open')}</a></div>`).join('') || `<div class="empty">${t('own_none')}</div>`}</div>`;
-      $$('[data-person]', body).forEach(b => b.onclick = () => openPersonHousing(ctx, b.dataset.person));
+      const list = await ST.api.personsList(pid);
+      const f = ST.pF || 'all', q = (ST.pQ || '').toLowerCase();
+      const rows = list.filter(x => f === 'all' || (f === 'hostel' && x.stay && !x.stay.own) || (f === 'own' && x.stay && x.stay.own) || (f === 'none' && !x.stay))
+        .filter(x => !q || x.name.toLowerCase().includes(q) || (x.phone || '').includes(q) || (x.nationality || '').toLowerCase().includes(q));
+      body.innerHTML = `<div class="searchbar"><input id="pq" type="search" value="${esc(ST.pQ || '')}" placeholder="${t('search_people')}" aria-label="${t('search_people')}">${can ? `<button class="btn" id="np">${icon('plus')}${t('person_new')}</button>` : ''}</div>
+        <div class="chips">${['all', 'hostel', 'own', 'none'].map(x => `<button class="chip ${f === x ? 'on' : ''}" data-pf="${x}">${t('pf_' + x)} (${list.filter(y => x === 'all' || (x === 'hostel' && y.stay && !y.stay.own) || (x === 'own' && y.stay && y.stay.own) || (x === 'none' && !y.stay)).length})</button>`).join('')}</div>
+        <div class="list">${rows.map(x => `<button class="row" data-person="${x.id}"><span class="av">${esc(U().initials(x.name))}</span><span class="grow"><b>${esc(x.name)}</b>
+          <small>${esc([x.gender ? t('gender_' + x.gender) : '', x.nationality, x.position].filter(Boolean).join(' · '))}${x.partner ? ' · 💑 ' + esc(x.partner) : ''}</small>
+          <small>${x.stay ? esc(x.stay.own ? t('own_flat') + ' · ' + (x.stay.address || '') : x.stay.hostel + (x.stay.room ? ' · ' + x.stay.room : '')) : `<span class="bad">${t('no_housing_one')}</span>`}</small></span>
+          ${x.has_account ? `<span class="pill green" title="${t('app_account')}">${icon('check', 'sm')}</span>` : ''}</button>`).join('') || `<div class="empty">${t('nobody')}</div>`}</div>`;
+      const pq = body.querySelector('#pq'); pq.oninput = () => { ST.pQ = pq.value; clearTimeout(pq.t); pq.t = setTimeout(() => { ST.keepScroll = true; render().then(() => { const x = document.querySelector('#pq'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }); }, 300); };
+      $$('[data-pf]', body).forEach(b => b.onclick = () => { ST.pF = b.dataset.pf; ST.keepScroll = true; render(); });
+      $$('[data-person]', body).forEach(b => b.onclick = () => openPersonCard(b.dataset.person, () => { ST.keepScroll = true; render(); }));
+      const np = body.querySelector('#np'); if (np) np.onclick = () => newPersonSheet(ctx);
     }
   }
   function addDays(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
@@ -225,6 +258,7 @@
       <label for="hn">${t('name')}</label><input id="hn" required value="${esc(h.name || '')}" placeholder="${t('hostel_ph')}">
       <label>${t('address')}</label><div id="hl"></div>
       <label>${t('hostel_projects')}</label><div class="chips">${projs.map(p => `<label class="chip"><input type="checkbox" value="${p.id}" class="hpj" ${(h.project_ids || []).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>
+      ${priceFields('h', h.price_bed, h.price_unit)}
       <label for="hc">${t('hostel_contact')}</label><input id="hc" value="${esc(h.contact || '')}" placeholder="${t('hostel_contact_ph')}">
       <label for="hno">${t('note')}</label><input id="hno" value="${esc(h.note || '')}">
       ${h.id ? `<label class="switch"><input type="checkbox" id="hact" ${h.active === false ? '' : 'checked'}><span>${t('active')}</span></label>` : ''}
@@ -234,7 +268,7 @@
         e.preventDefault(); const l = loc.get();
         const ids = [...el.querySelectorAll('.hpj:checked')].map(x => x.value);
         if (!ids.length) return toast(t('hostel_pick_project'), 'bad');
-        const ok = await guard(() => ST.api.saveHostel({ id: h.id, name: el.querySelector('#hn').value, address: l.address, lat: l.lat, lng: l.lng, project_ids: ids, contact: el.querySelector('#hc').value, note: el.querySelector('#hno').value, active: el.querySelector('#hact') ? el.querySelector('#hact').checked : true }));
+        const ok = await guard(() => ST.api.saveHostel({ id: h.id, name: el.querySelector('#hn').value, address: l.address, lat: l.lat, lng: l.lng, project_ids: ids, contact: el.querySelector('#hc').value, note: el.querySelector('#hno').value, price_bed: el.querySelector('#hpr').value, price_unit: el.querySelector('#hpu').value, active: el.querySelector('#hact') ? el.querySelector('#hact').checked : true }));
         if (ok) { closeSheet(); toast(t('saved'), 'good'); ctx.render(); }
       };
     });
@@ -275,100 +309,210 @@
     });
   }
 
-  // Заселення: вибір людини (спершу ті, хто без житла)
+  // ---------- картотека: картка людини, заселення, переїзди ----------
+  const NATIONS = ['Polska', 'Ukraina', 'Białoruś', 'Mołdawia', 'Gruzja', 'Kolumbia', 'Wenezuela', 'Brazylia', 'Peru', 'Meksyk', 'Argentyna', 'Ekwador', 'Nepal', 'Indie', 'Filipiny', 'Uzbekistan', 'Kazachstan', 'Kirgistan', 'Tadżykistan', 'Bangladesz', 'Indonezja', 'Wietnam'];
+  const natList = () => `<datalist id="nat-list">${NATIONS.map(n => `<option value="${n}">`).join('')}</datalist>`;
+  const telHref = ph => 'tel:' + String(ph || '').replace(/[^\d+]/g, '');
+  const waHref = ph => 'https://wa.me/' + String(ph || '').replace(/\D/g, '');
+
+  function personFields(prefix, x = {}) {
+    const { t, esc } = U();
+    return `<div class="two"><div><label for="${prefix}fn">${t('first_name')}</label><input id="${prefix}fn" required value="${esc(x.first_name || '')}"></div>
+      <div><label for="${prefix}ln">${t('last_name')}</label><input id="${prefix}ln" required value="${esc(x.last_name || '')}"></div></div>
+      <div class="two"><div><label for="${prefix}g">${t('gender')}</label><select id="${prefix}g"><option value="">—</option><option value="m" ${x.gender === 'm' ? 'selected' : ''}>${t('gender_m')}</option><option value="f" ${x.gender === 'f' ? 'selected' : ''}>${t('gender_f')}</option></select></div>
+      <div><label for="${prefix}nat">${t('nationality')}</label><input id="${prefix}nat" list="nat-list" value="${esc(x.nationality || '')}"></div></div>
+      <div class="two"><div><label for="${prefix}ph">${t('phone')}</label><input id="${prefix}ph" type="tel" value="${esc(x.phone || '')}" placeholder="+48 …"></div>
+      <div><label for="${prefix}em">${t('email')}</label><input id="${prefix}em" type="email" value="${esc(x.email || '')}"></div></div>
+      <div class="two"><div><label for="${prefix}pos">${t('position')}</label><input id="${prefix}pos" value="${esc(x.position || '')}"></div>
+      <div><label for="${prefix}no">${t('employee_no')}</label><input id="${prefix}no" value="${esc(x.employee_no || '')}"></div></div>`;
+  }
+  const readPerson = (el, prefix) => { const g = id => el.querySelector('#' + prefix + id).value; return { first_name: g('fn'), last_name: g('ln'), gender: g('g'), nationality: g('nat'), phone: g('ph'), email: g('em'), position: g('pos'), employee_no: g('no') }; };
+
+  // Заселення в кімнату: існуюча людина з картотеки або нова (можна парою)
   async function settleForm(ctx, o) {
-    const { ST, t, esc, openSheet, closeSheet, guard, toast, initials } = U();
-    const users = (await ST.api.users()).filter(u => u.project_id === ctx.pid && ['worker', 'leader', 'manager'].includes(u.role)).sort((a, b) => a.full_name.localeCompare(b.full_name));
+    const { ST, t, esc, openSheet, closeSheet, guard, toast, initials, icon } = U();
+    const list = await ST.api.personsList(ctx.pid);
     const h = ctx.d.hostels.find(x => x.id === o.hostel_id), room = h.rooms.find(r => r.id === o.room_id);
-    const housed = new Set(ctx.d.hostels.flatMap(x => x.stays.filter(s => liveAt(s, today())).map(s => s.user_id)).concat(ctx.d.own.map(x => x.user_id)));
-    let q = '';
+    let q = '', mode = 'new';
     openSheet(`<h2>${t('settle')}: ${esc(h.name)} · ${esc(room.name)}</h2>
       <div class="two"><div><label for="sf">${t('date_from')}</label><input id="sf" type="date" value="${today()}"></div><div><label for="st">${t('date_to_opt')}</label><input id="st" type="date"></div></div>
-      <p class="muted small">${t('settle_hint')}</p>
-      <input id="sq" type="search" placeholder="${t('search_name_id')}" aria-label="${t('search_name_id')}"><div class="list" id="sl2"></div>`, el => {
+      ${priceFields('s', null, h.price_unit, h.price_bed != null ? String(h.price_bed) : '')}
+      <div class="seg"><button type="button" class="on" data-sm="new">${t('person_new')}</button><button type="button" data-sm="old">${t('person_existing')}</button></div>
+      <div id="sm-new"><form id="f-np" class="form">${personFields('a')}
+        <label class="switch"><input type="checkbox" id="couple"><span>${t('couple_settle')}</span></label>
+        <div id="pb" hidden><h3>${t('partner')}</h3>${personFields('b')}</div>${natList()}
+        <button class="btn primary">${icon('plus')}${t('settle')}</button></form></div>
+      <div id="sm-old" hidden><input id="sq" type="search" placeholder="${t('search_name_id')}" aria-label="${t('search_name_id')}"><div class="list" id="sl2"></div></div>`, el => {
+      const $ = s => el.querySelector(s);
+      const dates = () => ({ date_from: $('#sf').value, date_to: $('#st').value, price: $('#spr').value, price_unit: $('#spu').value });
+      el.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => { mode = b.dataset.sm; el.querySelectorAll('[data-sm]').forEach(x => x.classList.toggle('on', x === b)); $('#sm-new').hidden = mode !== 'new'; $('#sm-old').hidden = mode !== 'old'; });
+      $('#couple').onchange = e => { $('#pb').hidden = !e.target.checked; $('#pb').querySelectorAll('#bfn,#bln').forEach(i => { i.required = e.target.checked; }); };
+      $('#pb').querySelectorAll('#bfn,#bln').forEach(i => { i.required = false; });
+      $('#f-np').onsubmit = async e => {
+        e.preventDefault();
+        const ok = await guard(async () => {
+          const a = await ST.api.savePerson({ ...readPerson(el, 'a'), project_id: ctx.pid });
+          await ST.api.setStay({ person_id: a, hostel_id: h.id, room_id: room.id, ...dates() });
+          if ($('#couple').checked) {
+            const b = await ST.api.savePerson({ ...readPerson(el, 'b'), project_id: ctx.pid, partner_id: a });
+            await ST.api.setStay({ person_id: b, hostel_id: h.id, room_id: room.id, ...dates() });
+          }
+          return true;
+        });
+        if (ok) { closeSheet(); toast(t('settled'), 'good'); ctx.render(); }
+      };
       const draw = () => {
-        const list = users.filter(u => !q || u.full_name.toLowerCase().includes(q) || (u.employee_no || '').toLowerCase().includes(q))
-          .sort((a, b) => (housed.has(a.id) - housed.has(b.id)) || a.full_name.localeCompare(b.full_name)).slice(0, 40);
-        el.querySelector('#sl2').innerHTML = list.map(u => `<button class="row" data-u="${u.id}"><span class="av">${esc(initials(u.full_name))}</span><span class="grow"><b>${esc(u.full_name)}</b><small>${housed.has(u.id) ? t('has_housing') : t('no_housing_one')}${u.employee_no ? ' · ID ' + esc(u.employee_no) : ''}</small></span></button>`).join('') || `<div class="empty">${t('nobody')}</div>`;
-        el.querySelectorAll('[data-u]').forEach(b => b.onclick = async () => {
-          const ok = await guard(() => ST.api.setResidence({ user_id: b.dataset.u, hostel_id: h.id, room_id: room.id, date_from: el.querySelector('#sf').value, date_to: el.querySelector('#st').value }));
+        const rows = list.filter(x => !q || x.name.toLowerCase().includes(q) || (x.phone || '').includes(q))
+          .sort((a, b) => (!!a.stay - !!b.stay) || a.name.localeCompare(b.name)).slice(0, 40);
+        $('#sl2').innerHTML = rows.map(x => `<button class="row" data-p="${x.id}"><span class="av">${esc(initials(x.name))}</span><span class="grow"><b>${esc(x.name)}</b><small>${esc([x.nationality, x.stay ? (x.stay.own ? t('own_flat') : x.stay.hostel + (x.stay.room ? ' · ' + x.stay.room : '')) : t('no_housing_one')].filter(Boolean).join(' · '))}</small></span></button>`).join('') || `<div class="empty">${t('nobody')}</div>`;
+        el.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+          const ok = await guard(() => ST.api.setStay({ person_id: b.dataset.p, hostel_id: h.id, room_id: room.id, ...dates() }));
           if (ok) { closeSheet(); toast(t('settled'), 'good'); ctx.render(); }
         });
       };
-      el.querySelector('#sq').oninput = e => { q = e.target.value.toLowerCase().trim(); draw(); };
+      $('#sq').oninput = e => { q = e.target.value.toLowerCase().trim(); draw(); };
       draw();
     });
   }
 
-  async function openPersonHousing(ctx, uid) {
-    const { ST, t, esc, openSheet } = U();
-    const users = await ST.api.users();
-    const u = users.find(x => x.id === uid); if (!u) return;
-    openSheet(`<h2>${esc(u.full_name)}</h2><div id="ph-box"><div class="loading"></div></div>`, el => personBlock(el.querySelector('#ph-box'), u, () => { U().closeSheet(); ctx.render(); }));
+  function newPersonSheet(ctx) {
+    const { ST, t, openSheet, closeSheet, guard, toast } = U();
+    openSheet(`<h2>${t('person_new')}</h2><form id="f-pn" class="form">${personFields('n')}${natList()}<button class="btn primary">${t('save')}</button></form>`, el => {
+      el.querySelector('#f-pn').onsubmit = async e => {
+        e.preventDefault();
+        const id = await guard(() => ST.api.savePerson({ ...readPerson(el, 'n'), project_id: ctx.pid }));
+        if (id) { toast(t('saved'), 'good'); closeSheet(); openPersonCard(id, () => ctx.render()); }
+      };
+    });
   }
 
-  // ---------- блок у картці людини ----------
-  async function personBlock(box, u, after) {
-    const { ST, t, esc, icon, fDate, guard, toast } = U();
-    let h;
-    try { h = await ST.api.personHousing(u.id); } catch (e) { box.innerHTML = ''; return; }
-    const resLine = r => r ? `<b>${esc(r.own ? t('own_flat') : r.hostel + (r.room ? ' · ' + r.room : ''))}</b><small>${esc(r.address || '')}</small><small>${t('from_date', { date: fDate(r.date_from) })}${r.date_to ? ' · ' + t('until', { date: fDate(r.date_to) }) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small>` : `<small class="muted">${t('no_housing_one')}</small>`;
-    box.innerHTML = `<div class="card calm housing-card"><h3>${icon('home')}${t('housing_title')}</h3>
-      <div class="hrow">${resLine(h.current)}</div>${h.current ? mapBtns(h.current) : ''}
-      ${h.planned.map(p => `<div class="hrow planned"><span class="pill amber">${t('planned')}</span>${resLine(p)}${h.can_edit ? `<button class="link small" data-cancel="${p.id}">${t('cancel_plan')}</button>` : ''}</div>`).join('')}
-      <h3>${icon('flag')}${t('stop_title')}</h3>
-      ${h.stop ? `<div class="hrow"><b>${esc(h.stop.name)}</b><small>${esc(h.stop.address || '')}</small>${(h.stop.departures || []).length ? `<small>${h.stop.departures.map(x => esc(x.time + (x.label ? ' · ' + x.label : ''))).join(' | ')}</small>` : ''}</div>${mapBtns(h.stop, 'walking')}` : `<small class="muted">${t('no_stop_one')}</small>`}
-      ${h.can_edit ? `<div class="actions"><button class="btn small" id="ph-set">${t('housing_change')}</button>${h.current ? `<button class="btn small" id="ph-end">${t('checkout')}</button>` : ''}<button class="btn small" id="ph-stop">${t('stop_change')}</button></div>` : ''}
-      ${h.history.length ? `<details><summary>${t('housing_history')}</summary>${h.history.map(r => `<div class="hrow">${resLine(r)}</div>`).join('')}</details>` : ''}</div>`;
-    const b = id => box.querySelector(id);
-    box.querySelectorAll('[data-cancel]').forEach(x => x.onclick = async () => { const ok = await guard(async () => { await ST.api.endResidence(x.dataset.cancel, null, true); return true; }); if (ok) { toast(t('saved'), 'good'); after ? after() : personBlock(box, u); } });
-    if (b('#ph-end')) b('#ph-end').onclick = () => checkoutForm(box, u, h, after);
-    if (b('#ph-set')) b('#ph-set').onclick = () => residenceForm(box, u, h, after);
-    if (b('#ph-stop')) b('#ph-stop').onclick = () => stopForm(box, u, h, after);
+  // Картка людини (відкривається з будь-якого імені)
+  async function openPersonCard(personId, onChange) {
+    const { openSheet } = U();
+    openSheet(`<div id="pc"><div class="loading"></div></div>`, el => renderPersonCard(el.querySelector('#pc'), personId, onChange));
   }
-  function checkoutForm(box, u, h, after) {
-    const { ST, t, guard, toast } = U();
-    box.insertAdjacentHTML('beforeend', `<form class="card calm form" id="co"><label for="cod">${t('checkout_date')}</label><input id="cod" type="date" value="${today()}"><button class="btn primary">${t('checkout')}</button></form>`);
-    box.querySelector('#co').onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.endResidence(h.current.id, box.querySelector('#cod').value, false); return true; }); if (ok) { toast(t('saved'), 'good'); after ? after() : personBlock(box, u); } };
+  async function renderPersonCard(box, personId, onChange) {
+    const { ST, t, esc, icon, fDate, guard, toast, initials, pName } = U();
+    let c; try { c = await ST.api.personCard(personId); } catch (e) { box.innerHTML = `<div class="card warn">${t('err_forbidden')}</div>`; return; }
+    const x = c.person, can = c.can_edit;
+    const stayLine = s => `<b>${esc(s.own ? t('own_flat') : s.hostel + (s.room ? ' · ' + s.room : ''))}</b><small>${esc(s.address || '')}</small>`;
+    const period = s => `${esc(fDate(s.date_from))} – ${s.date_to ? esc(fDate(s.date_to)) : t('now')}`;
+    box.innerHTML = `<div class="person"><span class="av lg">${esc(initials(x.full_name))}</span><div><h2>${esc(x.full_name)}</h2>
+        <p class="muted">${esc([x.position, c.project].filter(Boolean).join(' · '))}</p></div></div>
+      <dl class="kv">
+        <dt>${t('gender')}</dt><dd>${x.gender ? t('gender_' + x.gender) : '—'}</dd>
+        <dt>${t('nationality')}</dt><dd>${esc(x.nationality || '—')}</dd>
+        <dt>${t('phone')}</dt><dd>${x.phone ? `<a href="${telHref(x.phone)}">${esc(x.phone)}</a> · <a href="${waHref(x.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : '—'}</dd>
+        <dt>${t('email')}</dt><dd class="selectable">${x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : '—'}</dd>
+        <dt>${t('project')}</dt><dd>${esc(c.project || '—')}</dd>
+        <dt>${t('position')}</dt><dd>${esc(x.position || '—')}</dd>
+        ${x.employee_no ? `<dt>${t('employee_no')}</dt><dd class="mono">${esc(x.employee_no)}</dd>` : ''}
+        <dt>${t('partner')}</dt><dd>${c.partner ? `<button class="link who" data-open="${c.partner.id}">${esc(c.partner.name)}</button>` : '—'}</dd>
+        <dt>${t('app_account')}</dt><dd>${c.account ? `<span class="pill green">${icon('check', 'sm')}${esc(t('role_' + c.account.role))}</span> <button class="link small" id="pc-acc">${t('open_profile')}</button>` : `<span class="muted">${t('no_account')}</span>`}</dd>
+        ${x.note ? `<dt>${t('note')}</dt><dd>${esc(x.note)}</dd>` : ''}</dl>
+      ${can ? `<div class="actions"><button class="btn small" id="pc-edit">${icon('edit')}${t('edit_data')}</button></div>` : ''}
+      <div class="card calm housing-card"><h3>${icon('home')}${t('housing_title')}</h3>
+        ${c.current ? `<div class="hrow">${stayLine(c.current)}<small>${t('from_date', { date: fDate(c.current.date_from) })}${c.current.date_to ? ' · ' + t('until', { date: fDate(c.current.date_to) }) : ''}</small>
+          ${c.staff ? `<small>${t('price_bed')}: <b>${esc(fmtPrice(c.current.price, c.current.price_unit) || '—')}</b>${can ? ` <button class="link small" id="pc-price">${t('change')}</button>` : ''}</small>` : ''}</div>${mapBtns(c.current)}` : `<small class="muted">${t('no_housing_one')}</small>`}
+        ${c.planned.map(s => `<div class="hrow planned"><span class="pill amber">${t('planned')} ${esc(fDate(s.date_from))}</span>${stayLine(s)}${can ? `<button class="link small" data-cancel="${s.id}">${t('cancel_plan')}</button>` : ''}</div>`).join('')}
+        ${can ? `<div class="actions"><button class="btn small primary" id="pc-move">${icon('return_to_work')}${c.current ? t('move') : t('settle')}</button>${c.current ? `<button class="btn small" id="pc-out">${t('checkout')}</button>` : ''}</div>` : ''}
+        <h3>${icon('flag')}${t('stop_title')}</h3>
+        ${c.stop ? `<div class="hrow"><b>${esc(c.stop.name)}</b><small>${esc(c.stop.address || '')}</small></div>${mapBtns(c.stop, 'walking')}` : `<small class="muted">${t('no_stop_one')}</small>`}
+        ${can ? `<div class="actions"><button class="btn small" id="pc-stop">${t('stop_change')}</button></div>` : ''}
+        <h3>${icon('log')}${t('housing_history')}</h3>
+        ${c.history.length ? `<div class="timeline">${c.history.map(s => `<div class="tl ${s.cancelled ? 'cancelled' : ''}"><span class="tl-d">${s.cancelled ? t('cancelled') : period(s)}</span><span class="tl-t">${stayLine(s)}${s.price != null ? `<small>${esc(fmtPrice(s.price, s.price_unit))}</small>` : ''}${s.note ? `<small>${esc(s.note)}</small>` : ''}${s.by ? `<small class="muted">${t('changed_by', { name: s.by })}</small>` : ''}</span></div>`).join('')}</div>` : `<small class="muted">${t('history_empty')}</small>`}
+      </div>
+      ${c.staff ? `<div class="card calm"><h3>${icon('edit')}${t('notes')}</h3><p class="muted small">${t('notes_hint')}</p><div id="pc-notes"></div></div>` : ''}
+      <div id="pc-form"></div>`;
+    const refresh = () => { renderPersonCard(box, personId, onChange); if (onChange) onChange(); };
+    const b = s => box.querySelector(s), form = box.querySelector('#pc-form');
+    box.querySelectorAll('[data-open]').forEach(a => a.onclick = () => renderPersonCard(box, a.dataset.open, onChange));
+    if (b('#pc-acc')) b('#pc-acc').onclick = async () => { const us = await ST.api.users(); const u = us.find(y => y.id === c.account.id); if (u) { U().closeSheet(); U().openPerson(u); } };
+    box.querySelectorAll('[data-cancel]').forEach(a => a.onclick = async () => { const ok = await guard(async () => { await ST.api.endStay(a.dataset.cancel, null, true); return true; }); if (ok) { toast(t('saved'), 'good'); refresh(); } });
+    if (b('#pc-notes')) notesBox(b('#pc-notes'), { person_id: x.id });
+    if (b('#pc-price')) b('#pc-price').onclick = () => {
+      form.innerHTML = `<form class="card calm form" id="pp">${priceFields('p', c.current.price, c.current.price_unit)}<button class="btn primary">${t('save')}</button></form>`;
+      form.querySelector('#pp').onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.setStayPrice(c.current.id, form.querySelector('#ppr').value, form.querySelector('#ppu').value); return true; }); if (ok) { toast(t('saved'), 'good'); refresh(); } };
+      form.scrollIntoView({ behavior: 'smooth' });
+    };
+    if (b('#pc-edit')) b('#pc-edit').onclick = () => editPersonForm(form, x, c, refresh);
+    if (b('#pc-out')) b('#pc-out').onclick = () => {
+      form.innerHTML = `<form class="card calm form" id="co"><label for="cod">${t('checkout_date')}</label><input id="cod" type="date" value="${today()}"><button class="btn primary">${t('checkout')}</button></form>`;
+      form.querySelector('#co').onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.endStay(c.current.id, form.querySelector('#cod').value, false); return true; }); if (ok) { toast(t('saved'), 'good'); refresh(); } };
+      form.scrollIntoView({ behavior: 'smooth' });
+    };
+    if (b('#pc-move')) b('#pc-move').onclick = () => moveForm(form, x, refresh);
+    if (b('#pc-stop')) b('#pc-stop').onclick = () => stopForm(form, x, c, refresh);
   }
-  async function residenceForm(box, u, h, after) {
+
+  async function editPersonForm(form, x, c, done) {
     const { ST, t, esc, guard, toast } = U();
-    const pid = u.project_id || u.last_project_id;
-    const ov = await ST.api.housingOverview(pid);
-    box.insertAdjacentHTML('beforeend', `<form class="card calm form" id="rf">
+    const others = (await ST.api.personsList(x.project_id)).filter(p => p.id !== x.id);
+    form.innerHTML = `<form class="card calm form" id="pe">${personFields('e', x)}${natList()}
+      <label for="epa">${t('partner')}</label><select id="epa"><option value="">—</option>${others.map(p => `<option value="${p.id}" ${p.id === x.partner_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <label for="eno">${t('note')}</label><input id="eno" value="${esc(x.note || '')}">
+      <button class="btn primary">${t('save')}</button></form>`;
+    form.querySelector('#pe').onsubmit = async e => {
+      e.preventDefault();
+      const ok = await guard(() => ST.api.savePerson({ id: x.id, ...readPerson(form, 'e'), project_id: x.project_id, partner_id: form.querySelector('#epa').value, note: form.querySelector('#eno').value }));
+      if (ok) { toast(t('saved'), 'good'); done(); }
+    };
+    form.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function moveForm(form, x, done) {
+    const { ST, t, esc, guard, toast } = U();
+    const ov = await ST.api.housingOverview(x.project_id);
+    form.innerHTML = `<form class="card calm form" id="rf">
       <div class="seg"><button type="button" class="on" data-rk="hostel">${t('in_hostel')}</button><button type="button" data-rk="own">${t('own_flat')}</button></div>
-      <div id="rf-h"><label for="rfh">${t('hostel')}</label><select id="rfh">${ov.hostels.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+      <div id="rf-h"><label for="rfh">${t('hostel')}</label><select id="rfh">${ov.hostels.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select>
         <label for="rfr">${t('room')}</label><select id="rfr"></select></div>
       <div id="rf-o" hidden><label>${t('address')}</label><div id="rfl"></div></div>
       <div class="two"><div><label for="rff">${t('date_from')}</label><input id="rff" type="date" value="${today()}"></div><div><label for="rft">${t('date_to_opt')}</label><input id="rft" type="date"></div></div>
-      <label for="rfn">${t('note')}</label><input id="rfn">
-      <p class="muted small">${t('residence_hint')}</p>
-      <button class="btn primary">${t('save')}</button></form>`);
-    const f = box.querySelector('#rf'); let kind = ov.hostels.length ? 'hostel' : 'own';
+      <div id="rf-price"></div>
+      <label for="rfn">${t('move_reason')}</label><input id="rfn" placeholder="${t('move_reason_ph')}">
+      <p class="muted small">${t('residence_hint')}</p><button class="btn primary">${t('save')}</button></form>`;
+    const f = form.querySelector('#rf'); let kind = ov.hostels.length ? 'hostel' : 'own';
     const loc = locField(f.querySelector('#rfl'), null);
-    const fillRooms = () => { const x = ov.hostels.find(y => y.id === f.querySelector('#rfh').value); f.querySelector('#rfr').innerHTML = `<option value="">—</option>` + (x ? x.rooms.map(r => { const n = x.stays.filter(s => s.room_id === r.id && liveAt(s, today())).length; return `<option value="${r.id}">${esc(r.name)} (${n}/${r.beds})</option>`; }).join('') : ''); };
+    const fillRooms = () => { const h = ov.hostels.find(y => y.id === f.querySelector('#rfh').value); f.querySelector('#rfr').innerHTML = `<option value="">—</option>` + (h ? h.rooms.map(r => { const n = h.stays.filter(s => s.room_id === r.id && liveAt(s, today())).length; return `<option value="${r.id}">${esc(r.name)} (${n}/${r.beds})</option>`; }).join('') : ''); };
     const setKind = k => { kind = k; f.querySelectorAll('[data-rk]').forEach(b => b.classList.toggle('on', b.dataset.rk === k)); f.querySelector('#rf-h').hidden = k !== 'hostel'; f.querySelector('#rf-o').hidden = k !== 'own'; };
     f.querySelectorAll('[data-rk]').forEach(b => b.onclick = () => setKind(b.dataset.rk));
-    f.querySelector('#rfh').onchange = fillRooms; fillRooms(); setKind(kind);
+    const fillPrice = () => { const h = ov.hostels.find(y => y.id === f.querySelector('#rfh').value); f.querySelector('#rf-price').innerHTML = kind === 'hostel' ? priceFields('m', null, h && h.price_unit, h && h.price_bed != null ? String(h.price_bed) : '') : ''; };
+    f.querySelector('#rfh').onchange = () => { fillRooms(); fillPrice(); }; fillRooms(); setKind(kind); fillPrice();
+    f.querySelectorAll('[data-rk]').forEach(b => b.addEventListener('click', fillPrice));
     f.onsubmit = async e => {
       e.preventDefault(); const l = loc.get();
-      const o = kind === 'hostel' ? { user_id: u.id, hostel_id: f.querySelector('#rfh').value, room_id: f.querySelector('#rfr').value } : { user_id: u.id, address: l.address, lat: l.lat, lng: l.lng };
-      const ok = await guard(() => ST.api.setResidence({ ...o, date_from: f.querySelector('#rff').value, date_to: f.querySelector('#rft').value, note: f.querySelector('#rfn').value }));
-      if (ok) { toast(t('saved'), 'good'); after ? after() : personBlock(box, u); }
+      const o = kind === 'hostel' ? { hostel_id: f.querySelector('#rfh').value, room_id: f.querySelector('#rfr').value, price: f.querySelector('#mpr') ? f.querySelector('#mpr').value : null, price_unit: f.querySelector('#mpu') ? f.querySelector('#mpu').value : null } : { address: l.address, lat: l.lat, lng: l.lng };
+      const ok = await guard(() => ST.api.setStay({ person_id: x.id, ...o, date_from: f.querySelector('#rff').value, date_to: f.querySelector('#rft').value, note: f.querySelector('#rfn').value }));
+      if (ok) { toast(t('saved'), 'good'); done(); }
     };
-    f.scrollIntoView({ behavior: 'smooth' });
+    form.scrollIntoView({ behavior: 'smooth' });
   }
-  async function stopForm(box, u, h, after) {
+
+  async function stopForm(form, x, c, done) {
     const { ST, t, esc, guard, toast } = U();
-    const ov = await ST.api.housingOverview(u.project_id);
-    const from = h.current && h.current.lat != null ? h.current : null;
+    const ov = await ST.api.housingOverview(x.project_id);
+    const from = c.current && c.current.lat != null ? c.current : null;
     const list = ov.stops.map(s => ({ s, m: dist(from, s) })).sort((a, b) => (a.m == null) - (b.m == null) || (a.m || 0) - (b.m || 0));
-    box.insertAdjacentHTML('beforeend', `<form class="card calm form" id="sf2"><label for="sfs">${t('stop_title')}</label>
-      <select id="sfs"><option value="">—</option>${list.map((x, i) => `<option value="${x.s.id}" ${h.stop && h.stop.id === x.s.id ? 'selected' : ''}>${esc(x.s.name)}${x.m != null ? ' — ' + fmtDist(x.m) + (i === 0 ? ' · ' + t('nearest') : '') : ''}</option>`).join('')}</select>
-      ${from ? `<p class="muted small">${t('stop_sorted_hint')}</p>` : ''}<button class="btn primary">${t('save')}</button></form>`);
-    const f = box.querySelector('#sf2');
-    f.onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.setUserStop(u.id, f.querySelector('#sfs').value); return true; }); if (ok) { toast(t('saved'), 'good'); after ? after() : personBlock(box, u); } };
+    form.innerHTML = `<form class="card calm form" id="sf2"><label for="sfs">${t('stop_title')}</label>
+      <select id="sfs"><option value="">—</option>${list.map((y, i) => `<option value="${y.s.id}" ${c.stop && c.stop.id === y.s.id ? 'selected' : ''}>${esc(y.s.name)}${y.m != null ? ' — ' + fmtDist(y.m) + (i === 0 ? ' · ' + t('nearest') : '') : ''}</option>`).join('')}</select>
+      ${from ? `<p class="muted small">${t('stop_sorted_hint')}</p>` : ''}<button class="btn primary">${t('save')}</button></form>`;
+    const f = form.querySelector('#sf2');
+    f.onsubmit = async e => { e.preventDefault(); const ok = await guard(async () => { await ST.api.setPersonStop(x.id, f.querySelector('#sfs').value); return true; }); if (ok) { toast(t('saved'), 'good'); done(); } };
+    form.scrollIntoView({ behavior: 'smooth' });
   }
+
+  // Блок у картці людини з «Людей» (акаунт у додатку)
+  async function personBlock(box, u) {
+    const { ST, t, icon, guard } = U();
+    let h; try { h = await ST.api.personHousing(u.id); } catch (e) { box.innerHTML = ''; return; }
+    if (h.person_id) { box.innerHTML = `<div class="card calm"><div id="pb-in"></div></div>`; return renderPersonCard(box.querySelector('#pb-in'), h.person_id); }
+    box.innerHTML = `<div class="card calm housing-card"><h3>${icon('home')}${t('housing_title')}</h3><small class="muted">${t('no_housing_one')}</small>
+      ${h.can_edit ? `<div class="actions"><button class="btn small primary" id="pb-new">${t('make_card')}</button></div>` : ''}</div>`;
+    const nb = box.querySelector('#pb-new');
+    if (nb) nb.onclick = async () => { const id = await guard(() => ST.api.personForProfile(u.id)); if (id) { box.innerHTML = `<div class="card calm"><div id="pb-in"></div></div>`; renderPersonCard(box.querySelector('#pb-in'), id); } };
+  }
+
 
   // ---------- картка працівника «Мій дім і транспорт» ----------
   async function myCard(box) {
@@ -389,6 +533,6 @@
       <p class="muted small">${t('my_home_hint')}</p></div>${driving}`;
   }
 
-  AL.housing = { personBlock, myCard, mapUrl, routeUrl };
+  AL.housing = { personBlock, myCard, mapUrl, routeUrl, openPersonCard };
   AL.screens = Object.assign(AL.screens || {}, { housing: renderHousing });
 })();

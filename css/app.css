@@ -531,3 +531,19 @@ button.pill { border: 0; cursor: pointer; }
 .rstop .off { width: 64px !important; min-width: 64px; flex: none; text-align: center; padding: 8px 4px !important; }
 .rstop small { flex: none; }
 .card.my-home.driver { border-left-color: var(--teal); }
+/* картотека і історія переїздів */
+.timeline { display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--line); margin-left: 6px; }
+.tl { display: grid; grid-template-columns: 150px 1fr; gap: 8px; padding: 6px 0 6px 12px; position: relative; }
+.tl::before { content: ''; position: absolute; left: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--muted); }
+.tl-d { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-t { display: flex; flex-direction: column; gap: 2px; }
+.tl.cancelled { opacity: .55; } .tl.cancelled .tl-t b { text-decoration: line-through; }
+@media (max-width: 480px) { .tl { grid-template-columns: 1fr; gap: 2px; } }
+/* нотатки до людей і хостелів */
+.pill.nk-damage, .chip.nk-damage:has(input:checked) { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
+.pill.nk-need, .chip.nk-need:has(input:checked) { background: var(--accent-soft); color: #b5520a; border-color: #e8690c; }
+.pill.nk-info, .chip.nk-info:has(input:checked) { background: var(--info-soft); color: var(--info); border-color: var(--info); }
+.chip input[type=radio] { accent-color: var(--ink); }
+.row.note { align-items: flex-start; }
+.row.note .pre { white-space: pre-wrap; }
+.note-form { gap: 6px; margin-bottom: 8px; }
