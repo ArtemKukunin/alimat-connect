@@ -601,3 +601,23 @@ button.pill { border: 0; cursor: pointer; }
 #sheet .sheet-card, #sheet.center .sheet-card { position: relative; margin: auto; max-height: none; overflow: visible; flex: none; width: 100%; }
 #sheet .sheet-x { position: sticky; top: 0; align-self: flex-end; margin: -6px -4px -46px 0; z-index: 2; background: var(--bg); }
 @media (max-height: 720px) { #sheet .sheet-card { padding-top: 14px; padding-bottom: 14px; gap: 10px; } .qr canvas, .qr img { width: 170px !important; height: 170px !important; } }
+/* лічильник у верхньому меню (комп'ютер) — після назви, а не поверх неї */
+.tabs.tabs-top .badge { position: static; margin-left: 2px; flex: none; }
+/* Ніщо не вилазить: довгі слова переносяться, кнопки й сегменти переходять на новий рядок */
+.grow b, .grow small, .grow span, .tile span, .kpi small, .kpi span, .card h3, .card p, .row b { overflow-wrap: anywhere; }
+.tile { min-width: 0; } .tile span { min-width: 0; hyphens: auto; line-height: 1.25; }
+@media (max-width: 400px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile { padding: 12px 10px; gap: 8px; font-size: 14px; } }
+.seg { flex-wrap: wrap; } .seg button { min-width: max-content; flex: 1 1 auto; }
+.proj-card { flex-wrap: wrap; } .proj-card > .grow { flex: 1 1 200px; } .proj-card > .actions { flex: 1 1 auto; justify-content: flex-end; flex-wrap: wrap; }
+.actions { flex-wrap: wrap; }
+.btn { max-width: 100%; } .btn > span, .btn { overflow-wrap: anywhere; }
+.pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.row > .ic, .row > svg, .btn > .ic, .tile > .ic, .pill > .ic { flex: none; }
+/* Плитки швидкого доступу: значок над назвою — назви не ламаються посеред слова */
+.tile { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; padding: 13px 14px; }
+.tile span { overflow-wrap: break-word; hyphens: manual; line-height: 1.25; }
+.tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+@media (max-width: 400px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile { padding: 12px; font-size: 14.5px; } }
+.grow b, .grow small, .grow span, .kpi small, .kpi span, .card h3, .card p, .row b { overflow-wrap: break-word; }
+/* нижнє меню на вузьких телефонах: назви вміщаються повністю */
+@media (max-width: 420px) { .tabs:not(.tabs-top) .tab { padding-left: 0; padding-right: 0; } .tabs:not(.tabs-top) .tab span { font-size: 10.5px; letter-spacing: -.15px; } }
