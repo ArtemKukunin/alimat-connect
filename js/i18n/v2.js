@@ -4,6 +4,10 @@
   const add = (lang, o) => { I[lang] = Object.assign(I[lang] || {}, o); };
 
   add('uk', {
+    routes: 'Маршрути доїзду', no_routes: 'Ще немає маршрутів.', add_route: 'Додати маршрут', stops: 'Зупинки', driver_is: 'Водій: {name}', stop: 'Зупинка', riders_short: 'пас.', workplace_dest: 'Завод', route_on_map: 'Маршрут на карті',
+    route_ph: 'напр. Trasa A — Kutno centrum', vehicle: 'Авто', vehicle_ph: 'напр. VW Crafter EKU 12345', driver: 'Водій', route_runs: 'Рейси (зміни)', route_runs_hint: 'Для кожної зміни — час відправлення з першої зупинки.', run_start: 'Відправлення з першої зупинки', add_run: 'Додати рейс',
+    route_stops: 'Зупинки по порядку', route_stops_hint: 'Біля кожної — скільки хвилин їхати від першої зупинки. Час на зупинках порахується сам.', route_add_stop: '+ додати зупинку до маршруту', route_dest: 'Кінцева точка (завод)', route_dest_ph: 'напр. Animex K3 — brama główna', route_dest_offset: 'Хвилин від першої зупинки до заводу',
+    minutes_from_first: 'хвилин від першої зупинки', min: 'хв', route_no_stops: 'Додайте зупинки зі списку нижче.', my_routes: 'Мої маршрути (водій)', riders_list: 'Хто де сідає', pickup_at: 'автобус о {time}', arrive_at: 'на заводі {time}',
     menu_housing: 'Мешкання і транспорт', menu_housing_sub: 'Хостели, кімнати, вільні місця, зупинки і розклад', map_open: 'Відкрити на карті', map_route: 'Як дійти', map_check: 'перевірити на карті',
     address: 'Адреса', addr_ph: 'Вулиця, номер, місто — або посилання з Google Maps', addr_find: 'Знайти', addr_point: 'Точка', addr_no_point: 'Точку на карті не задано — натисніть «Знайти» або вставте посилання з Google Maps', addr_not_found: 'Адресу не знайдено. Спробуйте коротше: вулиця, номер, місто.', addr_error: 'Пошук адреси зараз недоступний', addr_pick_first: 'Спершу знайдіть адресу і виберіть її зі списку',
     beds_free: 'Вільні місця', beds_of: 'з {n}', no_housing: 'Без житла', no_housing_sub: 'працівники без заселення', no_stop: 'Без зупинки', no_stop_sub: 'не призначено зупинку', hseg_hostels: 'Хостели', hseg_stops: 'Транспорт і зупинки', hseg_own: 'Власне житло',
@@ -78,6 +82,10 @@
   });
 
   add('pl', {
+    routes: 'Trasy dojazdu', no_routes: 'Brak tras.', add_route: 'Dodaj trasę', stops: 'Przystanki', driver_is: 'Kierowca: {name}', stop: 'Przystanek', riders_short: 'os.', workplace_dest: 'Zakład', route_on_map: 'Trasa na mapie',
+    route_ph: 'np. Trasa A — Kutno centrum', vehicle: 'Pojazd', vehicle_ph: 'np. VW Crafter EKU 12345', driver: 'Kierowca', route_runs: 'Kursy (zmiany)', route_runs_hint: 'Dla każdej zmiany — godzina odjazdu z pierwszego przystanku.', run_start: 'Odjazd z pierwszego przystanku', add_run: 'Dodaj kurs',
+    route_stops: 'Przystanki po kolei', route_stops_hint: 'Przy każdym — ile minut jazdy od pierwszego przystanku. Godziny policzą się same.', route_add_stop: '+ dodaj przystanek do trasy', route_dest: 'Punkt docelowy (zakład)', route_dest_ph: 'np. Animex K3 — brama główna', route_dest_offset: 'Minut od pierwszego przystanku do zakładu',
+    minutes_from_first: 'minut od pierwszego przystanku', min: 'min', route_no_stops: 'Dodaj przystanki z listy poniżej.', my_routes: 'Moje trasy (kierowca)', riders_list: 'Kto gdzie wsiada', pickup_at: 'bus o {time}', arrive_at: 'w zakładzie {time}',
     menu_housing: 'Zakwaterowanie i transport', menu_housing_sub: 'Hostele, pokoje, wolne miejsca, przystanki i rozkład', map_open: 'Otwórz na mapie', map_route: 'Jak dojść', map_check: 'sprawdź na mapie',
     address: 'Adres', addr_ph: 'Ulica, numer, miasto — lub link z Google Maps', addr_find: 'Znajdź', addr_point: 'Punkt', addr_no_point: 'Brak punktu na mapie — kliknij „Znajdź” albo wklej link z Google Maps', addr_not_found: 'Nie znaleziono adresu. Spróbuj krócej: ulica, numer, miasto.', addr_error: 'Wyszukiwanie adresu jest teraz niedostępne', addr_pick_first: 'Najpierw znajdź adres i wybierz go z listy',
     beds_free: 'Wolne miejsca', beds_of: 'z {n}', no_housing: 'Bez zakwaterowania', no_housing_sub: 'pracownicy bez przydziału', no_stop: 'Bez przystanku', no_stop_sub: 'nie przypisano przystanku', hseg_hostels: 'Hostele', hseg_stops: 'Transport i przystanki', hseg_own: 'Własne mieszkanie',
@@ -152,6 +160,10 @@
   });
 
   add('en', {
+    routes: 'Commute routes', no_routes: 'No routes yet.', add_route: 'Add route', stops: 'Stops', driver_is: 'Driver: {name}', stop: 'Stop', riders_short: 'pax', workplace_dest: 'Plant', route_on_map: 'Route on map',
+    route_ph: 'e.g. Route A — Kutno centre', vehicle: 'Vehicle', vehicle_ph: 'e.g. VW Crafter EKU 12345', driver: 'Driver', route_runs: 'Runs (shifts)', route_runs_hint: 'For each shift — departure time from the first stop.', run_start: 'Departure from the first stop', add_run: 'Add run',
+    route_stops: 'Stops in order', route_stops_hint: 'For each — minutes of driving from the first stop. Times are calculated automatically.', route_add_stop: '+ add a stop to the route', route_dest: 'Destination (plant)', route_dest_ph: 'e.g. Animex K3 — main gate', route_dest_offset: 'Minutes from the first stop to the plant',
+    minutes_from_first: 'minutes from the first stop', min: 'min', route_no_stops: 'Add stops from the list below.', my_routes: 'My routes (driver)', riders_list: 'Who boards where', pickup_at: 'bus at {time}', arrive_at: 'at the plant {time}',
     menu_housing: 'Housing & transport', menu_housing_sub: 'Hostels, rooms, free beds, stops and timetable', map_open: 'Open map', map_route: 'Directions', map_check: 'check on map',
     address: 'Address', addr_ph: 'Street, number, town — or a Google Maps link', addr_find: 'Find', addr_point: 'Point', addr_no_point: 'No map point yet — tap “Find” or paste a Google Maps link', addr_not_found: 'Address not found. Try shorter: street, number, town.', addr_error: 'Address search is unavailable right now', addr_pick_first: 'First find the address and pick it from the list',
     beds_free: 'Free beds', beds_of: 'of {n}', no_housing: 'No housing', no_housing_sub: 'workers not assigned', no_stop: 'No stop', no_stop_sub: 'no stop assigned', hseg_hostels: 'Hostels', hseg_stops: 'Transport & stops', hseg_own: 'Own housing',

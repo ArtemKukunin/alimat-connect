@@ -18,6 +18,15 @@
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
+  const addMin = (hhmm, m) => { if (!hhmm) return ''; const [h, mi] = hhmm.split(':').map(Number); const x = (h * 60 + mi + (Number(m) || 0)) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  const place = o => pt(o) || o.address || '';
+  function routeMapUrl(r) {
+    const pts = (r.stops || []).map(place).filter(Boolean);
+    const dest = place({ lat: r.dest_lat, lng: r.dest_lng, address: r.dest_address }) || pts[pts.length - 1];
+    if (!pts.length || !dest) return null;
+    const origin = pts[0], mid = (dest === pts[pts.length - 1] ? pts.slice(1, -1) : pts.slice(1)).slice(0, 9);
+    return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(origin) + '&destination=' + encodeURIComponent(dest) + (mid.length ? '&waypoints=' + encodeURIComponent(mid.join('|')) : '');
+  }
   const fmtDist = m => m == null ? '' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
   async function geocode(q) {
     const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=pl&accept-language=pl&q=' + encodeURIComponent(q));
@@ -89,6 +98,7 @@
     const body = v.querySelector('#h-body');
     const ctx = { pid, d, can, render };
 
+    const tr = seg === 'stops' ? await ST.api.transportOverview(pid).catch(() => ({ can_edit: false, routes: [] })) : null;
     if (seg === 'hostels') {
       body.innerHTML = `<div class="searchbar"><label class="muted small" for="hd">${t('beds_on_date')}</label><input id="hd" type="date" value="${day}"></div>
         ${d.hostels.map(h => {
@@ -118,13 +128,18 @@
       $$('[data-settle]', body).forEach(b => b.onclick = () => settleForm(ctx, { hostel_id: b.dataset.h, room_id: b.dataset.settle }));
       $$('[data-person]', body).forEach(b => b.onclick = () => openPersonHousing(ctx, b.dataset.person));
     } else if (seg === 'stops') {
-      body.innerHTML = `<div class="card calm"><h3>${icon('search')}${t('nearest_title')}</h3><div id="near-loc"></div>
+      const canT = tr.can_edit; ctx.canT = canT;
+      body.innerHTML = `<h2 class="sec">${t('routes')}</h2>
+        ${tr.routes.map(r => routeCard(r, canT)).join('') || `<div class="empty">${t('no_routes')}</div>`}
+        ${canT ? `<button class="btn wide" id="nrt">${icon('plus')}${t('add_route')}</button>` : ''}
+        <h2 class="sec">${t('stops')}</h2>
+        <div class="card calm"><h3>${icon('search')}${t('nearest_title')}</h3><div id="near-loc"></div>
           <div class="actions"><button class="btn small primary" id="near-go">${t('nearest_find')}</button><button class="btn small" id="near-me">${icon('pin')}${t('nearest_me')}</button></div><div id="near-res"></div></div>
         ${d.stops.map(s => `<div class="card stop"><div class="dep-head"><span class="grow"><b>${esc(s.name)}</b><small>${esc(s.address || '')}</small></span>
-            <span class="pill">${icon('people', 'sm')}${s.riders}</span>${can ? `<button class="iconbtn sm" data-es="${s.id}" aria-label="${t('edit')}">${icon('edit')}</button>` : ''}</div>
+            <span class="pill">${icon('people', 'sm')}${s.riders}</span>${canT ? `<button class="iconbtn sm" data-es="${s.id}" aria-label="${t('edit')}">${icon('edit')}</button>` : ''}</div>
           ${(s.departures || []).length ? `<div class="chips">${s.departures.map(x => `<span class="chip static">${icon('clock', 'sm')}${esc(x.time)} · ${esc(x.label || '')}</span>`).join('')}</div>` : ''}
           ${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}${mapBtns(s)}</div>`).join('') || `<div class="empty">${t('no_stops')}</div>`}
-        ${can ? `<button class="btn wide" id="ns">${icon('plus')}${t('add_stop')}</button>` : ''}`;
+        ${canT ? `<button class="btn wide" id="ns">${icon('plus')}${t('add_stop')}</button>` : ''}`;
       const near = locField(body.querySelector('#near-loc'), null);
       const showNear = from => {
         const list = d.stops.map(s => ({ s, m: dist(from, s) })).filter(x => x.m != null).sort((a, b) => a.m - b.m).slice(0, 3);
@@ -133,6 +148,8 @@
       };
       body.querySelector('#near-go').onclick = () => { const p = near.get(); if (p.lat == null) return toast(t('addr_pick_first'), 'bad'); showNear(p); };
       body.querySelector('#near-me').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(pos => showNear({ lat: pos.coords.latitude, lng: pos.coords.longitude }), () => toast(t('geo_denied'), 'bad'), { enableHighAccuracy: true, timeout: 10000 }) : toast(t('geo_denied'), 'bad');
+      const nrt = body.querySelector('#nrt'); if (nrt) nrt.onclick = () => editRoute(ctx, { project_id: pid, stops: [], runs: [{ label: 'Zmiana 1', start: '05:00' }] });
+      $$('[data-ert]', body).forEach(b => b.onclick = () => editRoute(ctx, tr.routes.find(r => r.id === b.dataset.ert)));
       const ns = body.querySelector('#ns'); if (ns) ns.onclick = () => editStop(ctx, { project_id: pid, departures: [] });
       $$('[data-es]', body).forEach(b => b.onclick = () => editStop(ctx, d.stops.find(s => s.id === b.dataset.es)));
     } else {
@@ -142,6 +159,64 @@
     }
   }
   function addDays(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
+
+  function routeCard(r, canEdit) {
+    const { t, esc, icon } = U();
+    const runs = r.runs || [], url = routeMapUrl(r);
+    return `<div class="card route"><div class="dep-head"><span class="grow"><b>${esc(r.name)}</b><small>${esc([r.vehicle, r.driver ? t('driver_is', { name: r.driver.name }) : ''].filter(Boolean).join(' · '))}</small></span>
+        ${canEdit ? `<button class="iconbtn sm" data-ert="${r.id}" aria-label="${t('edit')}">${icon('edit')}</button>` : ''}</div>
+      ${r.driver && r.driver.phone ? `<a class="small" href="tel:${esc(r.driver.phone.replace(/\s+/g, ''))}">${icon('phone', 'sm')}${esc(r.driver.phone)}</a>` : ''}
+      <div class="tbl-wrap"><table class="tbl route-tbl"><thead><tr><th>${t('stop')}</th>${runs.map(x => `<th>${esc(x.label || '')}</th>`).join('')}</tr></thead><tbody>
+        ${(r.stops || []).map(st => `<tr><td><b>${esc(st.name)}</b>${st.riders ? `<br><small>${st.riders.length} ${t('riders_short')}</small>` : ''}</td>${runs.map(x => `<td class="mono">${esc(addMin(x.start, st.offset))}</td>`).join('')}</tr>`).join('')}
+        ${r.dest_name || r.dest_address ? `<tr class="dest"><td><b>${icon('flag', 'sm')}${esc(r.dest_name || t('workplace_dest'))}</b></td>${runs.map(x => `<td class="mono">${esc(addMin(x.start, r.dest_offset))}</td>`).join('')}</tr>` : ''}
+      </tbody></table></div>
+      ${r.note ? `<p class="small muted">${esc(r.note)}</p>` : ''}
+      ${url ? `<div class="map-btns"><a class="btn small" href="${url}" target="_blank" rel="noopener">${icon('pin')}${t('route_on_map')}</a></div>` : ''}</div>`;
+  }
+
+  async function editRoute(ctx, r) {
+    const { ST, t, esc, icon, openSheet, closeSheet, guard, toast } = U();
+    const stops = ctx.d.stops;
+    const users = (await ST.api.users().catch(() => [])).filter(u => u.project_id === ctx.pid || u.work_function === 'transport');
+    let order = (r.stops || []).map(x => ({ stop_id: x.stop_id, offset: x.offset || 0 }));
+    const runRow = (x = {}) => `<div class="dep-line run"><input class="rl" value="${esc(x.label || '')}" placeholder="${t('dep_label_ph')}" aria-label="${t('dep_label')}"><input class="rs" type="time" value="${esc(x.start || '')}" aria-label="${t('run_start')}"></div>`;
+    openSheet(`<h2>${r.id ? esc(r.name) : t('add_route')}</h2><form id="f-rt" class="form">
+      <label for="rtn">${t('name')}</label><input id="rtn" required value="${esc(r.name || '')}" placeholder="${t('route_ph')}">
+      <div class="two"><div><label for="rtv">${t('vehicle')}</label><input id="rtv" value="${esc(r.vehicle || '')}" placeholder="${t('vehicle_ph')}"></div>
+      <div><label for="rtd">${t('driver')}</label><select id="rtd"><option value="">—</option>${users.sort((a, b) => (b.work_function === 'transport') - (a.work_function === 'transport') || a.full_name.localeCompare(b.full_name)).map(u => `<option value="${u.id}" ${u.id === r.driver_id ? 'selected' : ''}>${esc(u.full_name)}${u.work_function === 'transport' ? ' 🚐' : ''}</option>`).join('')}</select></div></div>
+      <label>${t('route_runs')}</label><p class="muted small">${t('route_runs_hint')}</p><div id="rtr">${(r.runs || []).map(runRow).join('') || runRow()}</div>
+      <button type="button" class="btn small ghost" id="rtr-add">${icon('plus')}${t('add_run')}</button>
+      <label>${t('route_stops')}</label><p class="muted small">${t('route_stops_hint')}</p><div id="rto" class="list"></div>
+      <div class="loc-row"><select id="rta"><option value="">${t('route_add_stop')}</option>${stops.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
+      <label for="rtdn">${t('route_dest')}</label><input id="rtdn" value="${esc(r.dest_name || '')}" placeholder="${t('route_dest_ph')}">
+      <div id="rtdl"></div>
+      <label for="rtdo">${t('route_dest_offset')}</label><input id="rtdo" type="number" min="0" max="600" value="${r.dest_offset || 0}">
+      <label for="rtno">${t('note')}</label><input id="rtno" value="${esc(r.note || '')}">
+      ${r.id ? `<label class="switch"><input type="checkbox" id="rtact" checked><span>${t('active')}</span></label>` : ''}
+      <button class="btn primary">${t('save')}</button></form>`, el => {
+      const $ = q => el.querySelector(q);
+      const dest = locField($('#rtdl'), { address: r.dest_address || '', lat: r.dest_lat, lng: r.dest_lng });
+      const drawStops = () => {
+        $('#rto').innerHTML = order.map((x, i) => { const s = stops.find(y => y.id === x.stop_id) || { name: '?' }; return `<div class="row rstop"><b class="num">${i + 1}</b><span class="grow">${esc(s.name)}</span>
+          <input class="off" type="number" min="0" max="600" value="${x.offset}" data-i="${i}" aria-label="${t('minutes_from_first')}" title="${t('minutes_from_first')}"><small>${t('min')}</small>
+          <button type="button" class="iconbtn sm" data-up="${i}" aria-label="↑">↑</button><button type="button" class="iconbtn sm" data-rm="${i}" aria-label="${t('remove')}">×</button></div>`; }).join('') || `<p class="muted small">${t('route_no_stops')}</p>`;
+        el.querySelectorAll('.off').forEach(inp => inp.oninput = () => { order[Number(inp.dataset.i)].offset = Number(inp.value) || 0; });
+        el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = Number(b.dataset.up); if (i > 0) { [order[i - 1], order[i]] = [order[i], order[i - 1]]; drawStops(); } });
+        el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { order.splice(Number(b.dataset.rm), 1); drawStops(); });
+      };
+      drawStops();
+      $('#rta').onchange = e => { const id = e.target.value; if (id && !order.find(x => x.stop_id === id)) { const last = order.length ? order[order.length - 1].offset : -5; order.push({ stop_id: id, offset: last + 5 }); drawStops(); } e.target.value = ''; };
+      $('#rtr-add').onclick = () => $('#rtr').insertAdjacentHTML('beforeend', runRow());
+      $('#f-rt').onsubmit = async e => {
+        e.preventDefault(); const dl = dest.get();
+        const runs = [...el.querySelectorAll('.run')].map(x => ({ label: x.querySelector('.rl').value.trim(), start: x.querySelector('.rs').value })).filter(x => x.start);
+        const ok = await guard(() => ST.api.saveRoute({ id: r.id, project_id: r.project_id || ctx.pid, name: $('#rtn').value, vehicle: $('#rtv').value, driver_id: $('#rtd').value,
+          dest_name: $('#rtdn').value, dest_address: dl.address, dest_lat: dl.lat, dest_lng: dl.lng, dest_offset: $('#rtdo').value, stops: order, runs, note: $('#rtno').value,
+          active: $('#rtact') ? $('#rtact').checked : true }));
+        if (ok) { closeSheet(); toast(t('saved'), 'good'); ctx.render(); }
+      };
+    });
+  }
 
   function editHostel(ctx, h) {
     const { ST, t, esc, openSheet, closeSheet, guard, toast, targetProjects } = U();
@@ -299,16 +374,19 @@
   async function myCard(box) {
     const { ST, t, esc, icon } = U();
     if (!box || ST.api.mode === 'demo') return;
-    let h; try { h = await ST.api.personHousing(null); } catch (e) { return; }
-    if (!h.current && !h.stop && !h.planned.length) return;
+    let h, tr; try { [h, tr] = await Promise.all([ST.api.personHousing(null), ST.api.myTransport().catch(() => ({ routes: [], driving: [] }))]); } catch (e) { return; }
+    const driving = (tr.driving || []).length ? `<div class="card my-home driver"><h3>${icon('flag')}${t('my_routes')}</h3>${tr.driving.map(r => routeCard(r, false) + `<details><summary>${t('riders_list')}</summary>${r.stops.map(s => `<p class="small"><b>${esc(s.name)}</b>: ${(s.riders || []).map(esc).join(', ') || '—'}</p>`).join('')}</details>`).join('')}</div>` : '';
+    if (!h.current && !h.stop && !h.planned.length) { box.innerHTML = driving; return; }
+    const myRoutes = (tr.routes || []).map(r => { const st = (r.stops || []).find(x => h.stop && x.stop_id === h.stop.id); return st ? `<div class="hrow"><b>${esc(r.name)}</b>${(r.runs || []).map(x => `<small>${icon('clock', 'sm')}${esc(x.label || '')}: ${t('pickup_at', { time: addMin(x.start, st.offset) })}${r.dest_name || r.dest_address ? ' → ' + t('arrive_at', { time: addMin(x.start, r.dest_offset) }) : ''}</small>`).join('')}
+      ${r.vehicle ? `<small>${esc(r.vehicle)}</small>` : ''}${r.driver ? `<small>${t('driver_is', { name: r.driver.name })}${r.driver.phone ? ` · <a href="tel:${esc(r.driver.phone.replace(/\s+/g, ''))}">${esc(r.driver.phone)}</a>` : ''}</small>` : ''}</div>` : ''; }).join('');
     const r = h.current;
     box.innerHTML = `<div class="card my-home"><h3>${icon('home')}${t('my_home')}</h3>
       ${r ? `<p><b>${esc(r.own ? t('own_flat') : r.hostel + (r.room ? ' · ' + r.room : ''))}</b><br><small>${esc(r.address || '')}</small>${r.date_to ? `<br><small>${t('until', { date: U().fDate(r.date_to) })}</small>` : ''}${!r.own && r.contact ? `<br><small>${icon('phone', 'sm')}${esc(r.contact)}</small>` : ''}</p>${mapBtns(r, 'walking')}` : ''}
       ${h.planned.length ? `<p class="small"><span class="pill amber">${t('planned')}</span> ${esc(h.planned[0].own ? t('own_flat') : h.planned[0].hostel)} · ${t('from_date', { date: U().fDate(h.planned[0].date_from) })}</p>` : ''}
       ${h.stop ? `<h3>${icon('flag')}${t('my_stop')}</h3><p><b>${esc(h.stop.name)}</b>${h.stop.address ? `<br><small>${esc(h.stop.address)}</small>` : ''}</p>
-        ${(h.stop.departures || []).length ? `<div class="chips">${h.stop.departures.map(x => `<span class="chip static">${icon('clock', 'sm')}${esc(x.time)}${x.label ? ' · ' + esc(x.label) : ''}</span>`).join('')}</div>` : ''}
+        ${myRoutes || ((h.stop.departures || []).length ? `<div class="chips">${h.stop.departures.map(x => `<span class="chip static">${icon('clock', 'sm')}${esc(x.time)}${x.label ? ' · ' + esc(x.label) : ''}</span>`).join('')}</div>` : '')}
         ${mapBtns(h.stop, 'walking')}` : ''}
-      <p class="muted small">${t('my_home_hint')}</p></div>`;
+      <p class="muted small">${t('my_home_hint')}</p></div>${driving}`;
   }
 
   AL.housing = { personBlock, myCard, mapUrl, routeUrl };

@@ -521,3 +521,13 @@ button.pill { border: 0; cursor: pointer; }
 .hrow.planned { border-left: 3px solid var(--accent); padding-left: 8px; }
 .card.my-home { border-left: 5px solid var(--info); display: flex; flex-direction: column; gap: 6px; }
 .dep-line { display: grid; grid-template-columns: 1fr 120px; gap: 8px; margin-bottom: 6px; }
+/* маршрути */
+.card.route { display: flex; flex-direction: column; gap: 8px; border-left: 5px solid var(--teal); }
+.route-tbl td.mono { font-variant-numeric: tabular-nums; }
+.route-tbl tr.dest td { background: var(--surface-2); }
+.rstop { display: flex; align-items: center; gap: 6px; }
+.rstop .num { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.rstop .grow { min-width: 0; font-weight: 600; }
+.rstop .off { width: 64px !important; min-width: 64px; flex: none; text-align: center; padding: 8px 4px !important; }
+.rstop small { flex: none; }
+.card.my-home.driver { border-left-color: var(--teal); }
