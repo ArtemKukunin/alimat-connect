@@ -7,7 +7,7 @@
   function err(e) {
     const msg = (e && (e.message || e.error_description)) || String(e);
     if (msg.startsWith('RATE_LIMIT|')) return new AL.ApiError('RATE_LIMIT', msg.split('|')[1]);
-    const code = ['FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
+    const code = ['MFA_REQUIRED', 'MFA_STALE', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
       .find(c => msg.includes(c));
     return new AL.ApiError(code || 'ERROR', msg);
   }
@@ -296,6 +296,58 @@
     async addPayout(uid, period, amount, paidOn, method, kind, note) { return rpc('add_payout', { p_user: uid, p_period: period, p_amount: Number(amount), p_paid_on: paidOn, p_method: method, p_kind: kind, p_note: note || null }); },
     async cancelPayout(id) { await rpc('cancel_payout', { p_id: id }); },
     async setPayVisible(ids, on) { return rpc('set_pay_visible', { p_users: ids, p_on: !!on }); },
+    // ----- 2FA (TOTP) і безпека -----
+    async mfaState() {
+      const a = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      const f = await sb.auth.mfa.listFactors();
+      const totp = ((f.data && f.data.totp) || []).filter(x => x.status === 'verified');
+      return { level: a.data && a.data.currentLevel, next: a.data && a.data.nextLevel, factor: totp[0] || null };
+    },
+    async mfaEnroll() {
+      const f = await sb.auth.mfa.listFactors();
+      for (const x of ((f.data && f.data.all) || []).filter(x => x.factor_type === 'totp' && x.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: x.id }).catch(() => {});
+      const r = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'ALIMAT Connect ' + new Date().toISOString().slice(0, 10) });
+      if (r.error) throw err(r.error);
+      return { id: r.data.id, qr: r.data.totp.qr_code, secret: r.data.totp.secret };
+    },
+    async mfaVerify(factorId, code) {
+      const r = await sb.auth.mfa.challengeAndVerify({ factorId, code: String(code).replace(/\D/g, '') });
+      if (r.error) throw new AL.ApiError(/invalid|expired/i.test(r.error.message) ? 'MFA_BAD_CODE' : 'ERROR', r.error.message);
+      await sb.auth.refreshSession().catch(() => {});
+      meCache = null;
+      return true;
+    },
+    async touchSession() { return rpc('touch_session'); },
+    async logExport(what, rows) { const ok = await rpc('export_check', { p_what: what, p_rows: rows || 0 }); if (!ok) throw new AL.ApiError('EXPORT_LIMIT'); },
+    async securityEvents(days) { return rpc('security_events_list', { p_days: days || 30 }); },
+    async securitySeen() { await rpc('security_events_seen'); },
+    async securityUnseen() { return rpc('security_unseen'); },
+    // ----- Koszty -----
+    async costMe() { return rpc('cost_me'); },
+    async costCategories() { return rpc('cost_categories_list'); },
+    async costSummary(uid, from, to) { return rpc('cost_summary', { p_user: uid, p_from: from, p_to: to }); },
+    async costList(uid, from, to, f) { f = f || {}; return rpc('cost_list', { p_user: uid, p_from: from, p_to: to, p_kind: f.kind || null, p_category: f.category || null, p_status: f.status || null }); },
+    async costSaveExpense(o) { return rpc('cost_save_expense', { p_id: o.id || null, p_user: o.user_id || null, p_date: o.date, p_currency: o.currency, p_net: o.net === '' || o.net == null ? null : Number(o.net), p_vat: o.vat || null, p_gross: Number(o.gross), p_method: o.method, p_category: o.category_id, p_project: o.project_id || null, p_invoice: o.invoice_no || null, p_description: o.description || null }); },
+    async costAddTopup(o) { return rpc('cost_add_topup', { p_user: o.user_id, p_date: o.date, p_currency: o.currency, p_amount: Number(o.amount), p_given_by: o.given_by, p_method: o.method || null, p_description: o.description || null }); },
+    async costSetStatus(id, status, reason) { await rpc('cost_set_status', { p_id: id, p_status: status, p_reason: reason || null }); },
+    async costHistory(id) { return rpc('cost_entry_history', { p_id: id }); },
+    async costOverview(from, to) { return rpc('cost_overview', { p_from: from, p_to: to }); },
+    async costExport(uid, from, to) { const r = await rpc('cost_export', { p_user: uid || null, p_from: from, p_to: to }); if (r && !Array.isArray(r) && r.error) throw new AL.ApiError(r.error); return r; },
+    async costAdminList() { return rpc('cost_admin_list'); },
+    async costAdminSetAccount(uid, enabled, note) { await rpc('cost_admin_set_account', { p_user: uid, p_enabled: !!enabled, p_note: note || null }); },
+    async costAdminSetSupervisor(uid, scope, manage, active, people) { await rpc('cost_admin_set_supervisor', { p_user: uid, p_scope: scope, p_can_manage: !!manage, p_active: !!active, p_people: people || [] }); },
+    async costAdminSaveCategory(o) { return rpc('cost_admin_save_category', { p_id: o.id || null, p_pl: o.pl, p_uk: o.uk || null, p_en: o.en || null, p_active: o.active !== false }); },
+    async costUpload(entryId, file) {
+      const fd = new FormData(); fd.append('entry_id', entryId); fd.append('file', file, file.name);
+      const r = await sb.functions.invoke('cost-files', { body: fd });
+      if (r.error) { let c = 'ERROR'; try { c = (await r.error.context.json()).error || c; } catch (e) { /* */ } throw new AL.ApiError(c); }
+      return r.data.id;
+    },
+    async costFile(fileId, action) {
+      const r = await sb.functions.invoke('cost-files', { body: { action: action || 'open', file_id: fileId } });
+      if (r.error) { let c = 'ERROR'; try { c = (await r.error.context.json()).error || c; } catch (e) { /* */ } throw new AL.ApiError(c); }
+      return r.data;
+    },
     async personsList(pid) { return rpc('persons_list', { p_project: pid }); },
     async personForProfile(uid) { return rpc('person_for_profile', { p_user: uid }); },
     async savePerson(o) { return rpc('save_person', { p_id: o.id || null, p_first: o.first_name, p_last: o.last_name || '', p_gender: o.gender || null, p_nationality: o.nationality || null, p_phone: o.phone || null, p_email: o.email || null, p_project: o.project_id, p_position: o.position || null, p_employee_no: o.employee_no || null, p_partner: o.partner_id || null, p_note: o.note || null }); },

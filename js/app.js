@@ -45,7 +45,13 @@
     const k = 'err_' + String(c || 'error').toLowerCase(), m = t(k);
     return m === k ? t('err_error') : m;
   }
-  async function guard(fn) { try { return await fn(); } catch (e) { console.error(e); toast(errMsg(e), 'bad'); return undefined; } }
+  async function guard(fn, retried) {
+    try { return await fn(); } catch (e) {
+      // 2FA: просимо код і повторюємо дію один раз
+      if (!retried && e && (e.code === 'MFA_REQUIRED' || e.code === 'MFA_STALE') && AL.mfa) { if (await AL.mfa.prompt(e.code)) return guard(fn, true); return undefined; }
+      console.error(e); toast(errMsg(e), 'bad'); return undefined;
+    }
+  }
 
   // ---------- автопереклад (Claude, функція translate) ----------
   function trPick(o) {
@@ -124,6 +130,8 @@
     logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
     phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    wallet: '<path d="M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7z"/><path d="M4 7l12-3v3"/><path d="M16 13h4"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     return_to_work: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
@@ -358,6 +366,8 @@
       AL.can.housing && AL.can.housing(me) && ['housing', 'home', t('menu_housing')],
       AL.can.timesheet && AL.can.timesheet(me) && ['timesheet', 'clock', t('menu_timesheet')],
       AL.can.payroll && AL.can.payroll(me) && ['payroll', 'chart', t('menu_payroll')],
+      ST.costMe && ST.costMe.enabled && ['costs', 'wallet', t('menu_costs')],
+      ST.costMe && ST.costMe.supervisor && ['costs_sup', 'wallet', t('menu_costs_sup')],
       ['export', 'sheet', t('menu_export')],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people', t('menu_invstats')],
       AL.can.audit(me) && ['audit', 'log', t('menu_audit')],
@@ -474,7 +484,7 @@
     v.innerHTML = `${header(hello, [me.position || t('role_' + me.role), place(me)].filter(Boolean).join(' · '))}
       ${blockBanner()}
       ${showCoord ? coordCard(coords) : ''}
-      ${['worker', 'leader'].includes(me.role) ? '<div id="my-pay"></div><div id="my-home"></div>' : ''}
+      ${['worker', 'leader'].includes(me.role) ? '<div id="my-costs"></div><div id="my-pay"></div><div id="my-home"></div>' : ''}
       ${cabinetOf(me) !== 'worker' ? quickTiles(me) : ''}
       ${myGuides.length ? `<div class="card guides-home"><h3>${icon('book')}${t('home_guides')}</h3><p class="muted small">${t('home_guides_sub')}</p>
         <div class="list">${myGuides.map(g => { const due = g.require_ack && (g.acked_version || 0) < g.version; return `<button class="row" data-hg="${g.id}"><span class="grow"><b>${esc(g.title)}</b><small>${esc(g.summary || '')}</small></span>${due ? `<span class="pill amber">${t('guide_need_ack')}</span>` : `<span class="pill green">${icon('check', 'sm')}</span>`}</button>`; }).join('')}</div>
@@ -494,6 +504,7 @@
     bindAnn(v, anns);
     if (AL.housing) AL.housing.myCard($('#my-home', v));
     if (AL.pay) AL.pay.myCard($('#my-pay', v));
+    if (AL.costs) AL.costs.myCard($('#my-costs', v));
     const ac = $('#all-comms', v); if (ac) ac.onclick = () => { ST.tab = 'create'; ST.createSeg = 'history'; render(); };
     $$('[data-done]', v).forEach(b => b.onclick = async () => { await guard(() => ST.api.completeTask(b.dataset.done)); toast(t('task_done_toast'), 'good'); render(); });
     $$('[data-vote]', v).forEach(f => f.onsubmit = async e => {
@@ -972,7 +983,11 @@
       AL.can.payroll && AL.can.payroll(me) && ['payroll', 'chart'],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people'],
       ['consents', 'lock'],
+      ST.costMe && ST.costMe.enabled && ['costs', 'wallet'],
+      ST.costMe && ST.costMe.supervisor && ['costs_sup', 'wallet'],
+      ST.costMe && ST.costMe.admin && ['costs_admin', 'key'],
       ['export', 'sheet'],
+      ['security', 'shield'],
       AL.isGlobal(me) && ['accounts', 'people'],
       AL.can.audit(me) && ['audit', 'log'],
       ['profile', 'user'],
@@ -1176,6 +1191,8 @@
       if (ST.cabinet && real !== ST.cabinet && ST.api.mode !== 'demo') setTimeout(() => toast(t('cab_mismatch', { cab: t('cab_' + real) })), 600);
       ST.cabinet = real; try { localStorage.setItem('alimat-cabinet', real); } catch (e) { /* */ }
       ST.lang = ST.me.lang || ST.lang;
+      if (AL.security) await AL.security.afterLogin().catch(e => console.warn(e));
+      ST.costMe = ST.api.costMe ? await ST.api.costMe().catch(() => null) : null;
       ST.struct = ST.api.structure2 ? await ST.api.structure2().catch(() => ST.api.structure()) : await ST.api.structure();
       ST.tab = 'home'; ST.detail = null;
       ST.consentGate = AL.consentGate ? await AL.consentGate().catch(() => null) : null;

@@ -26,7 +26,10 @@
     if (/^-?\d+(\.\d+)?$/.test(v) && v.length < 15) v = v.replace('.', ',');
     return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
-  function download(name, rows) {
+  async function download(name, rows, skipLog) {
+    // кожен експорт записується на сервері; понад 20 за годину — відмова (захист від масового вивантаження)
+    const api = U().ST.api;
+    if (!skipLog && api && api.logExport) { try { await api.logExport(String(name).slice(0, 80), Math.max(rows.length - 1, 0)); } catch (e) { U().toast(U().t(e.code === 'EXPORT_LIMIT' ? 'err_export_limit' : 'err_error'), 'bad'); return; } }
     const csv = '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

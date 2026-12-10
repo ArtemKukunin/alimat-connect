@@ -668,6 +668,36 @@
     async setPayFixed(id, kind, amount, from, note) { S.payFixed = S.payFixed || []; S.payFixed.forEach(f => { if (f.user_id === id && f.kind === kind && !f.to) f.to = from; }); S.payFixed.push({ id: uid(), user_id: id, kind, amount: Number(amount), from, note }); save(); },
     async addPayout(id, period, amount, paidOn, method, kind, note) { (S.payouts = S.payouts || []).push({ id: uid(), user_id: id, period, amount: Number(amount), paid_on: paidOn, method, kind, note, by: me().full_name }); save(); },
     async cancelPayout(id) { (S.payouts || []).forEach(o => { if (o.id === id) o.cancelled = true; }); save(); },
+    // ----- Koszty (демо) -----
+    async costMe() { const m = me(); return { enabled: true, supervisor: AL.GLOBAL.includes(m.role) || m.role === 'owner', admin: AL.GLOBAL.includes(m.role), mfa: true, fresh: true }; },
+    async costCategories() { return [['fuel','Paliwo','Паливо'],['travel','Dojazd / bilety','Доїзд / квитки'],['hotel','Hotel / nocleg','Готель'],['materials','Materiały do pracy','Матеріали'],['equipment','Sprzęt / narzędzia','Обладнання'],['other','Inne','Інше']].map(([c,pl,uk]) => ({ id: 'cat-' + c, code: c, pl, uk, en: pl, active: true })); },
+    _ce() { S.costs = S.costs || []; return S.costs; },
+    async costSummary(uid, from, to) {
+      const E = this._ce().filter(e => e.user_id === uid && e.status !== 'cancelled'), u = S.users.find(x => x.id === uid) || me();
+      const by = {}; E.forEach(e => { const b = by[e.currency] || (by[e.currency] = { currency: e.currency, received: 0, spent_advance: 0, pending_advance: 0, own_to_return: 0, company_card: 0, balance: 0, pending_count: 0 });
+        if (e.kind === 'topup' && e.status === 'approved') b.received += e.gross; if (e.kind === 'expense' && e.status === 'approved' && e.method === 'advance') b.spent_advance += e.gross;
+        if (e.kind === 'expense' && e.status === 'pending' && e.method === 'advance') b.pending_advance += e.gross; if (e.kind === 'expense' && e.status === 'approved' && e.method === 'own') b.own_to_return += e.gross;
+        if (e.status === 'pending') b.pending_count++; b.balance = b.received - b.spent_advance; });
+      const P = E.filter(e => e.date >= from && e.date <= to && e.kind === 'expense'); const per = {};
+      P.forEach(e => { const x = per[e.currency] || (per[e.currency] = { currency: e.currency, topups: 0, net: 0, gross: 0, pending: 0, count: 0 }); if (e.status === 'approved') { x.net += e.net != null ? e.net : e.gross; x.gross += e.gross; } if (e.status === 'pending') x.pending += e.gross; x.count++; });
+      return delay({ user: { id: u.id, name: u.full_name, employee_no: u.employee_no }, balance: Object.values(by), period: Object.values(per), categories: [], own: uid === me().id, manage: uid !== me().id, enabled: true });
+    },
+    async costList(uid, from, to, f) { f = f || {}; return delay(this._ce().filter(e => e.user_id === uid && e.date >= from && e.date <= to && (!f.kind || e.kind === f.kind) && (!f.status || e.status === f.status) && (!f.category || e.category_id === f.category)).slice().reverse()); },
+    async costSaveExpense(o) { const cats = await this.costCategories(); const c = cats.find(x => x.id === o.category_id);
+      if (o.id) { const e = this._ce().find(x => x.id === o.id); Object.assign(e, { date: o.date, net: o.net === '' ? null : Number(o.net), vat: o.vat, gross: Number(o.gross), currency: o.currency, method: o.method, category_id: o.category_id, category: c, invoice_no: o.invoice_no, description: o.description, edited: true }); save(); return e.id; }
+      const e = { id: uid(), user_id: o.user_id || me().id, kind: 'expense', date: o.date, net: o.net === '' ? null : Number(o.net), vat: o.vat, gross: Number(o.gross), currency: o.currency, method: o.method, category_id: o.category_id, category: c, invoice_no: o.invoice_no, description: o.description, status: 'pending', files: [], created_by: me().full_name, created_at: new Date().toISOString() };
+      this._ce().push(e); save(); return e.id; },
+    async costAddTopup(o) { const e = { id: uid(), user_id: o.user_id, kind: 'topup', date: o.date, gross: Number(o.amount), currency: o.currency, given_by: o.given_by, method: o.method, description: o.description, status: 'approved', files: [], created_by: me().full_name, created_at: new Date().toISOString() }; this._ce().push(e); save(); return e.id; },
+    async costSetStatus(id, st, reason) { const e = this._ce().find(x => x.id === id); e.status = st; e.reason = reason; e.status_by = me().full_name; e.status_at = new Date().toISOString(); save(); },
+    async costHistory() { return []; },
+    async costOverview() { const ids = [...new Set(this._ce().map(e => e.user_id))]; const out = []; for (const id of ids) { const s = await this.costSummary(id, '2000-01-01', '2100-01-01'); out.push({ id, name: s.user.name, enabled: true, manage: true, currencies: s.balance.map(b => ({ currency: b.currency, balance: b.balance, received: b.received, spent_period: b.spent_advance, pending: b.pending_advance, pending_count: b.pending_count, own_to_return: b.own_to_return })) }); } return out; },
+    async costExport(u, from, to) { return this._ce().filter(e => (!u || e.user_id === u) && e.date >= from && e.date <= to).map(e => ({ ...e, person: (S.users.find(x => x.id === e.user_id) || {}).full_name })); },
+    async costAdminList() { return { accounts: [...new Set(this._ce().map(e => e.user_id).concat([me().id]))].map(id => { const u = S.users.find(x => x.id === id) || me(); return { user_id: id, name: u.full_name, role: u.role, enabled: true }; }), supervisors: [] }; },
+    async costAdminSetAccount() { }, async costAdminSetSupervisor() { }, async costAdminSaveCategory() { return uid(); },
+    async costUpload(id, file) { const e = this._ce().find(x => x.id === id); e.files.push({ id: uid(), name: file.name, size: file.size, mime: file.type }); save(); return uid(); },
+    async costFile() { return { url: 'about:blank' }; },
+    async logExport() { },
+    async securityEvents() { return [{ id: 1, kind: 'new_ip', user: 'Demo', at: new Date().toISOString(), ip: '203.0.113.5', details: {}, seen: false }]; }, async securitySeen() { }, async securityUnseen() { return 0; },
     async setPayVisible(ids, on) { let n = 0; S.users.forEach(u => { if (ids.includes(u.id)) { u.pay_visible = !!on; n++; } }); save(); return n; },
     async transportOverview() { return delay({ can_edit: true, routes: (S.routes || []).map(r => ({ ...r, stops: (r.stops || []).map(x => ({ ...((S.stops || []).find(s => s.id === x.stop_id) || {}), ...x })) })) }); },
     async myTransport() { return delay({ routes: [], driving: [] }); },
