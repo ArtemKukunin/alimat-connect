@@ -7,7 +7,7 @@
   function err(e) {
     const msg = (e && (e.message || e.error_description)) || String(e);
     if (msg.startsWith('RATE_LIMIT|')) return new AL.ApiError('RATE_LIMIT', msg.split('|')[1]);
-    const code = ['MFA_REQUIRED', 'MFA_STALE', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
+    const code = ['MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
       .find(c => msg.includes(c));
     return new AL.ApiError(code || 'ERROR', msg);
   }
@@ -43,7 +43,9 @@
       if (!session) throw new AL.ApiError('AUTH');
       const r = await sb.functions.invoke('impersonate', { body: { email } });
       if (r.error) { let c = 'ERROR'; try { c = (await r.error.context.json()).error || c; } catch (e) { /* */ } throw new AL.ApiError(c); }
-      try { localStorage.setItem('alimat-admin-session', JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token, name: (meCache && meCache.full_name) || session.user.email })); } catch (e) { /* */ }
+      // токени адміністратора НЕ зберігаються: після «Увійти як» адміністратор входить заново (зі своїм 2FA)
+      await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+      try { localStorage.setItem('alimat-admin-session', JSON.stringify({ name: (meCache && meCache.full_name) || session.user.email, at: Date.now() })); } catch (e) { /* */ }
       const v = await sb.auth.verifyOtp({ token_hash: r.data.token_hash, type: 'magiclink' });
       if (v.error) { localStorage.removeItem('alimat-admin-session'); throw err(v.error); }
       uidCache = v.data.user ? v.data.user.id : null; meCache = null;
@@ -56,12 +58,9 @@
     },
     impersonating() { try { const s = localStorage.getItem('alimat-admin-session'); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
     async stopImpersonation() {
-      const s = this.impersonating(); if (!s) return;
-      await sb.auth.signOut({ scope: 'local' });
+      await sb.auth.signOut({ scope: 'local' }).catch(() => {});
       localStorage.removeItem('alimat-admin-session');
-      const r = await sb.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
-      uidCache = r.data && r.data.user ? r.data.user.id : null; meCache = null;
-      if (r.error) throw err(r.error);
+      uidCache = null; meCache = null;
     },
     async signOut() { await sb.auth.signOut(); uidCache = null; meCache = null; },
 
@@ -326,10 +325,10 @@
     async costMe() { return rpc('cost_me'); },
     async costCategories() { return rpc('cost_categories_list'); },
     async costSummary(uid, from, to) { return rpc('cost_summary', { p_user: uid, p_from: from, p_to: to }); },
-    async costList(uid, from, to, f) { f = f || {}; return rpc('cost_list', { p_user: uid, p_from: from, p_to: to, p_kind: f.kind || null, p_category: f.category || null, p_status: f.status || null }); },
+    async costList(uid, from, to, f) { f = f || {}; const r = await rpc('cost_list', { p_user: uid, p_from: from, p_to: to, p_kind: f.kind || null, p_category: f.category || null, p_status: f.status || null }); if (r && !Array.isArray(r) && r.error) throw new AL.ApiError(r.error); return r; },
     async costSaveExpense(o) { return rpc('cost_save_expense', { p_id: o.id || null, p_user: o.user_id || null, p_date: o.date, p_currency: o.currency, p_net: o.net === '' || o.net == null ? null : Number(o.net), p_vat: o.vat || null, p_gross: Number(o.gross), p_method: o.method, p_category: o.category_id, p_project: o.project_id || null, p_invoice: o.invoice_no || null, p_description: o.description || null }); },
     async costAddTopup(o) { return rpc('cost_add_topup', { p_user: o.user_id, p_date: o.date, p_currency: o.currency, p_amount: Number(o.amount), p_given_by: o.given_by, p_method: o.method || null, p_description: o.description || null }); },
-    async costSetStatus(id, status, reason) { await rpc('cost_set_status', { p_id: id, p_status: status, p_reason: reason || null }); },
+    async costSetStatus(id, status, reason, version) { await rpc('cost_set_status2', { p_id: id, p_status: status, p_reason: reason || null, p_version: version }); },
     async costHistory(id) { return rpc('cost_entry_history', { p_id: id }); },
     async costOverview(from, to) { return rpc('cost_overview', { p_from: from, p_to: to }); },
     async costExport(uid, from, to) { const r = await rpc('cost_export', { p_user: uid || null, p_from: from, p_to: to }); if (r && !Array.isArray(r) && r.error) throw new AL.ApiError(r.error); return r; },

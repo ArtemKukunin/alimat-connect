@@ -52,7 +52,8 @@
       const intro = reason === 'MFA_STALE' ? t('mfa_stale') : opts.gate ? t('mfa_gate') : t('mfa_need');
       return codeForm(st.factor.id, intro);
     }
-    // ще немає 2FA — налаштування
+    // ще немає 2FA — налаштування (заборонено під час «Увійти як»: другий фактор налаштовує лише сама людина)
+    if (ST.api.impersonating && ST.api.impersonating()) { toast(t('mfa_no_imp'), 'bad'); return finish(false); }
     let en;
     try { en = await ST.api.mfaEnroll(); } catch (e) { toast(t('err_error'), 'bad'); return finish(false); }
     openSheet(`<div class="mfa"><h2>${t('mfa_setup_title')}</h2>

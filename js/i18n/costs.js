@@ -3,6 +3,7 @@
   const I = (window.AL = window.AL || {}).I18N = window.AL.I18N || {};
   const add = (lang, o) => { I[lang] = Object.assign(I[lang] || {}, o); };
   add('uk', {
+    err_changed: 'Запис щойно змінено — перевірте нову версію.', err_four_eyes: 'Свій запис (створений чи змінений вами) затверджує інший наглядач.', err_needs_mfa: 'Ця людина ще не увімкнула 2FA — спершу вона має це зробити в розділі «Безпека».', err_mfa_suspect: 'Ваш 2FA налаштовано під час входу адміністратора від вашого імені. Зверніться до адміністратора, щоб скинути його.', mfa_no_imp: 'Під час «Увійти як» налаштувати 2FA не можна.', c_four_eyes: 'Цей запис створили або змінили ви — затвердити його має інший наглядач.',
     menu_costs: 'Koszty', menu_costs_sub: 'Видані кошти, витрати з фактурами і залишок',
     menu_costs_sup: 'Нагляд за коштами', menu_costs_sup_sub: 'Баланси і витрати людей, яких вам призначили',
     menu_costs_admin: 'Koszty — доступи', menu_costs_admin_sub: 'Кому увімкнено модуль, хто наглядає, категорії',
@@ -48,6 +49,7 @@
     err_too_big: 'Файл завеликий (макс. 10 МБ).', err_bad_type: 'Дозволено лише PDF або фото.',
   });
   add('pl', {
+    err_changed: 'Wpis właśnie się zmienił — sprawdź nową wersję.', err_four_eyes: 'Swój wpis (utworzony lub zmieniony przez Ciebie) akceptuje inny nadzorujący.', err_needs_mfa: 'Ta osoba nie ma jeszcze 2FA — najpierw musi je włączyć w sekcji „Bezpieczeństwo”.', err_mfa_suspect: 'Twoje 2FA ustawiono podczas logowania administratora w Twoim imieniu. Skontaktuj się z administratorem, aby je zresetować.', mfa_no_imp: 'Podczas „Zaloguj jako” nie można ustawić 2FA.', c_four_eyes: 'Ten wpis utworzyłeś(-aś) lub zmieniłeś(-aś) Ty — zaakceptować go musi inny nadzorujący.',
     menu_costs: 'Koszty', menu_costs_sub: 'Wydane środki, wydatki z fakturami i saldo',
     menu_costs_sup: 'Nadzór nad kosztami', menu_costs_sup_sub: 'Salda i wydatki przypisanych osób',
     menu_costs_admin: 'Koszty — dostępy', menu_costs_admin_sub: 'Komu włączono moduł, kto nadzoruje, kategorie',
@@ -93,6 +95,7 @@
     err_too_big: 'Plik jest za duży (maks. 10 MB).', err_bad_type: 'Dozwolone tylko PDF lub zdjęcia.',
   });
   add('en', {
+    err_changed: 'The entry just changed — review the new version.', err_four_eyes: 'An entry you created or edited must be approved by another supervisor.', err_needs_mfa: 'This person has not turned on 2FA yet — they must do it in Security first.', err_mfa_suspect: 'Your 2FA was set up while an administrator was logged in as you. Ask the administrator to reset it.', mfa_no_imp: '2FA cannot be set up during “Log in as”.', c_four_eyes: 'You created or edited this entry — another supervisor must approve it.',
     menu_costs: 'Expenses', menu_costs_sub: 'Funds received, expenses with invoices and balance',
     menu_costs_sup: 'Expense oversight', menu_costs_sup_sub: 'Balances and expenses of people assigned to you',
     menu_costs_admin: 'Expenses — access', menu_costs_admin_sub: 'Who has the module, who oversees, categories',

@@ -158,6 +158,7 @@
     const { ST, t, esc, icon, openSheet, closeSheet, guard, toast, render, fDate, fTime } = U();
     const mine = S.own && e.kind === 'expense' && e.status === 'pending';
     const canEdit = e.kind === 'expense' && ((mine) || (S.manage && ['pending', 'approved'].includes(e.status)));
+    const canFiles = e.kind === 'expense' && e.status === 'pending' && (mine || S.manage);
     openSheet(`<h2>${e.kind === 'topup' ? t('c_topup') : esc(catName(e.category))}</h2>
       <div class="pay-total"><div class="pay-line big"><span>brutto</span><b>${money(e.gross, e.currency)}</b></div>
         ${e.net != null ? `<div class="pay-line"><span>netto${e.vat ? ' · VAT ' + esc(/\d/.test(e.vat) ? e.vat + '%' : e.vat) : ''}</span><b>${money(e.net, e.currency)}</b></div>` : ''}</div>
@@ -167,10 +168,11 @@
         ${e.description ? `<dt>${t('c_description')}</dt><dd class="pre">${esc(e.description)}</dd>` : ''}
         <dt>${t('c_added_by')}</dt><dd>${esc(e.created_by || '')} · ${esc(fDate(e.created_at))} ${esc(fTime(e.created_at))}${e.edited ? ' · ' + t('c_edited') : ''}</dd></dl>
       ${e.kind === 'expense' ? `<h3>${t('c_invoices')}</h3><div class="list">${e.files.map(f => `<div class="row"><span class="grow"><b>${esc(f.name || 'plik')}</b><small>${Math.round(f.size / 1024)} KB</small></span>
-          <button class="btn small" data-of="${f.id}">${icon('eye')}${t('open')}</button>${canEdit ? `<button class="iconbtn" data-rf="${f.id}" aria-label="${t('remove')}">×</button>` : ''}</div>`).join('') || `<p class="muted small">${t('c_no_invoice')}</p>`}</div>
-        ${canEdit ? `<label class="btn small ghost filebtn">${icon('plus')}${t('c_attach')}<input type="file" id="ef" accept="image/*,application/pdf" hidden></label>` : ''}` : ''}
+          <button class="btn small" data-of="${f.id}">${icon('eye')}${t('open')}</button>${canFiles ? `<button class="iconbtn" data-rf="${f.id}" aria-label="${t('remove')}">×</button>` : ''}</div>`).join('') || `<p class="muted small">${t('c_no_invoice')}</p>`}</div>
+        ${canFiles ? `<label class="btn small ghost filebtn">${icon('plus')}${t('c_attach')}<input type="file" id="ef" accept="image/*,application/pdf" hidden></label>` : ''}` : ''}
       <div class="actions wrap">
-        ${S.manage && e.status === 'pending' ? `<button class="btn good" data-a="approved">${icon('check')}${t('c_approve')}</button><button class="btn danger" data-a="rejected">${t('c_reject')}</button>` : ''}
+        ${S.manage && e.status === 'pending' && e.mine_created ? `<p class="muted small">${t('c_four_eyes')}</p>` : ''}
+        ${S.manage && e.status === 'pending' && !e.mine_created ? `<button class="btn good" data-a="approved">${icon('check')}${t('c_approve')}</button><button class="btn danger" data-a="rejected">${t('c_reject')}</button>` : ''}
         ${canEdit ? `<button class="btn" data-a="edit">${icon('edit')}${t('edit')}</button>` : ''}
         ${(mine || (S.manage && e.status !== 'cancelled')) ? `<button class="btn ghost" data-a="cancelled">${t('c_cancel_entry')}</button>` : ''}
         <button class="btn ghost" data-a="hist">${icon('clock')}${t('c_history')}</button></div><div id="eh"></div>`, el => {
@@ -193,7 +195,9 @@
         let reason = null;
         if (a === 'rejected' || (a === 'cancelled' && S.manage)) { reason = prompt(t('c_reason_q')); if (!reason || !reason.trim()) return; }
         else if (a === 'cancelled' && !confirm(t('cancel_q'))) return;
-        const ok = await guard(async () => { await ST.api.costSetStatus(e.id, a, reason); return true; });
+        let changed = false;
+        const ok = await guard(async () => { try { await ST.api.costSetStatus(e.id, a, reason, e.version); } catch (er) { if (er.code === 'CHANGED') { changed = true; return false; } throw er; } return true; });
+        if (changed) { closeSheet(); toast(t('err_changed'), 'bad'); render(); return; }
         if (ok) { closeSheet(); toast(t('saved'), 'good'); render(); }
       });
     });

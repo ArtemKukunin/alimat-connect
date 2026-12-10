@@ -174,7 +174,7 @@
     ib.hidden = !imp;
     if (imp) {
       ib.innerHTML = `<span>${icon('eye')}${esc(t('imp_banner', { name: me.full_name }))}</span><button class="btn small" id="imp-back">${t('imp_back', { name: imp.name || '' })}</button>`;
-      $('#imp-back').onclick = async () => { const ok = await guard(async () => { await ST.api.stopImpersonation(); return true; }); if (ok) { await boot(); ST.tab = 'people'; render(); } };
+      $('#imp-back').onclick = async () => { const ok = await guard(async () => { await ST.api.stopImpersonation(); return true; }); if (ok) { await boot(); } };
     }
     let hb = $('#top-guides');
     if (!hb) { hb = document.createElement('button'); hb.id = 'top-guides'; hb.className = 'top-btn'; $('.top').appendChild(hb); }
@@ -1203,6 +1203,8 @@
   }
 
   async function start() {
+    // захист від вбудовування в чужі сторінки (clickjacking)
+    if (window.top !== window.self) { try { window.top.location = window.self.location.href; } catch (e) { document.body.innerHTML = ''; return; } }
     try { const l = localStorage.getItem('alimat-lang'); if (l) ST.lang = l; else { const n = (navigator.language || 'pl').slice(0, 2); if (LANGS.some(x => x[0] === n)) ST.lang = n; } } catch (e) { /* */ }
     try { const inv = new URL(location.href).searchParams.get('invite'); if (inv) ST.pendingInvite = inv; } catch (e) { /* */ }
     try { ST.cabinet = localStorage.getItem('alimat-cabinet') || null; } catch (e) { /* */ }
