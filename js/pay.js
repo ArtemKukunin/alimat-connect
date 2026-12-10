@@ -24,6 +24,7 @@
     if (typeof v === 'object') v = Array.isArray(v) ? v.map(x => typeof x === 'object' ? (x && (x.name || x.full_name)) || JSON.stringify(x) : x).join(', ') : JSON.stringify(v);
     v = String(v);
     if (/^-?\d+(\.\d+)?$/.test(v) && v.length < 15) v = v.replace('.', ',');
+    else if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; // захист від формул у Excel (CSV injection)
     return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
   async function download(name, rows, skipLog) {
