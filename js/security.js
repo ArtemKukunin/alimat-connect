@@ -79,6 +79,7 @@
     const { ST } = U();
     if (!ST.api || ST.api.mode === 'demo' || !ST.me) return;
     ST.api.touchSession().catch(() => {});
+    testPill();
     if (!GATE_ROLES.includes(ST.me.role)) return;
     const st = await ST.api.mfaState().catch(() => null);
     if (st && st.level !== 'aal2') setTimeout(() => prompt('MFA_REQUIRED', { gate: true, reload: true }), 300);
@@ -96,10 +97,12 @@
         ${st && st.factor ? `<p class="muted small">${t(st.level === 'aal2' ? 'mfa_session_ok' : 'mfa_session_no')}</p>` : ''}
         <div class="actions">${!st || !st.factor ? `<button class="btn primary" id="mfa-on">${t('mfa_enable')}</button>` : st.level !== 'aal2' ? `<button class="btn primary" id="mfa-now">${t('mfa_confirm')}</button>` : ''}</div>
         <p class="muted small">${t('mfa_who')}</p></div>
+      ${me.role === 'superadmin' || /@alimat-test\.pl$/i.test(me.email || '') ? `<div class="card calm"><h3>${icon('people')}${t('test_title')}</h3><p class="muted small">${t('test_intro')}</p><button class="btn primary" id="test-open">${t('test_switch')}</button></div>` : ''}
       ${admin ? `<h3 class="sec-h">${t('sec_events')}</h3><div id="sec-ev"><div class="skel"></div></div>` : ''}`;
     bindBack(v, 'more');
     const on = v.querySelector('#mfa-on') || v.querySelector('#mfa-now');
     if (on) on.onclick = async () => { if (await prompt('MFA_REQUIRED')) render(); };
+    const to = v.querySelector('#test-open'); if (to) to.onclick = testSheet;
     if (!admin) return;
     const box = v.querySelector('#sec-ev');
     const list = await guard(() => ST.api.securityEvents(60));
@@ -108,6 +111,33 @@
         <span class="grow"><b>${esc(e.user || '—')}</b><small>${esc(fDate(e.at))} ${esc(fTime(e.at))}${e.ip ? ' · IP ' + esc(e.ip) : ''}${e.details && e.details.target ? ' · ' + esc(e.details.target) : ''}${e.details && e.details.user ? ' · ' + esc(e.details.user) : ''}${e.details && e.details.what ? ' · ' + esc(e.details.what) : ''}${e.details && e.details.rows ? ' · ' + esc(String(e.details.rows)) : ''}</small></span></div>`).join('')}</div>`
       : `<p class="muted small">${t('sec_none')}</p>`;
     if (list.some(e => !e.seen)) ST.api.securitySeen().catch(() => {});
+  }
+
+  // ---------- тестові акаунти ----------
+  async function testSheet() {
+    const { ST, t, esc, openSheet, closeSheet, guard, toast } = U();
+    const info = await guard(() => ST.api.testInfo());
+    if (!info) return;
+    openSheet(`<h2>${t('test_title')}</h2><p class="muted small">${t('test_hint', { date: U().fDate(info.until) })}</p>
+      <div class="list">${info.accounts.map(a => `<button class="row" data-te="${esc(a.email)}" ${ST.me.email === a.email ? 'disabled' : ''}><span class="grow"><b>${esc(a.name)}</b><small>${esc(t('role_' + a.role))} · ${esc(a.email)}</small></span>${ST.me.email === a.email ? `<span class="pill good">${t('test_now')}</span>` : ''}</button>`).join('')}</div>
+      ${info.is_test ? `<p class="muted small">${t('test_back')}</p>` : ''}`, el => {
+      el.querySelectorAll('[data-te]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        const ok = await guard(async () => { await ST.api.testSwitch(b.dataset.te); return true; });
+        if (ok) { closeSheet(); toast(t('test_switched'), 'good'); ST.tab = 'home'; U().boot(); } else b.disabled = false;
+      });
+    }, { center: true });
+  }
+  async function testPill() {
+    const { ST, t, esc } = U();
+    const old = document.getElementById('test-pill'); if (old) old.remove();
+    if (!ST.api || ST.api.mode === 'demo' || !ST.api.testInfo || !ST.me) return;
+    if (!/@alimat-test\.pl$/i.test(ST.me.email || '')) return;
+    const b = document.createElement('button');
+    b.id = 'test-pill'; b.className = 'test-pill'; b.type = 'button';
+    b.innerHTML = `TEST · ${esc((ST.me.email || '').split('@')[0])} · ${t('test_switch')}`;
+    b.onclick = testSheet;
+    document.body.appendChild(b);
   }
 
   AL.mfa = { prompt };

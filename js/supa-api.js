@@ -7,7 +7,7 @@
   function err(e) {
     const msg = (e && (e.message || e.error_description)) || String(e);
     if (msg.startsWith('RATE_LIMIT|')) return new AL.ApiError('RATE_LIMIT', msg.split('|')[1]);
-    const code = ['MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
+    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
       .find(c => msg.includes(c));
     return new AL.ApiError(code || 'ERROR', msg);
   }
@@ -50,6 +50,16 @@
       if (v.error) { localStorage.removeItem('alimat-admin-session'); throw err(v.error); }
       uidCache = v.data.user ? v.data.user.id : null; meCache = null;
       if (uidCache) { const c = await sb.rpc('claim_prepared_account', { p_lang: 'pl' }); if (c.error) console.warn(c.error); }
+    },
+    // ----- тестовий режим (до дати в базі; лише test1..test10@alimat-test.pl) -----
+    async testInfo() { return rpc('test_mode_info'); },
+    async testSwitch(email) {
+      const r = await sb.functions.invoke('test-switch', { body: { action: 'switch', email } });
+      if (r.error) { let c = 'ERROR'; try { c = (await r.error.context.json()).error || c; } catch (e) { /* */ } throw new AL.ApiError(c); }
+      await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+      const v = await sb.auth.verifyOtp({ token_hash: r.data.token_hash, type: 'magiclink' });
+      if (v.error) throw err(v.error);
+      uidCache = v.data.user ? v.data.user.id : null; meCache = null;
     },
     async deviceLoginLink() {
       const r = await sb.functions.invoke('impersonate', { body: { self: true } });

@@ -651,3 +651,7 @@ button.pill { border: 0; cursor: pointer; }
 .row.unseen { border-left: 4px solid var(--accent); }
 .card.hl { border-color: var(--accent); }
 @media (max-width: 420px) { .three { grid-template-columns: 1fr 1fr; } .three > div:last-child { grid-column: 1 / -1; } }
+
+/* тестовий режим */
+.test-pill { position: fixed; left: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 30; background: #6b21a8; color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: 700 13px/1 var(--f-body, sans-serif); box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }
+@media (min-width: 900px) { .test-pill { bottom: 16px; } }

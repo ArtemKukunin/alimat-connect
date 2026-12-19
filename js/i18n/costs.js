@@ -3,6 +3,7 @@
   const I = (window.AL = window.AL || {}).I18N = window.AL.I18N || {};
   const add = (lang, o) => { I[lang] = Object.assign(I[lang] || {}, o); };
   add('uk', {
+    test_title: 'Тестові акаунти', test_intro: 'Перемикання між test1–test10 без пароля (лише на період тесту).', test_hint: 'Діє до {date}. Кожне перемикання записується в журнал безпеки.', test_now: 'зараз', test_switch: 'Перемкнути', test_switched: 'Перемкнуто', test_back: 'Щоб повернутися у свій акаунт, вийдіть і увійдіть як зазвичай.', err_test_off: 'Тестовий режим завершено.',
     err_changed: 'Запис щойно змінено — перевірте нову версію.', err_four_eyes: 'Свій запис (створений чи змінений вами) затверджує інший наглядач.', err_needs_mfa: 'Ця людина ще не увімкнула 2FA — спершу вона має це зробити в розділі «Безпека».', err_mfa_suspect: 'Ваш 2FA налаштовано під час входу адміністратора від вашого імені. Зверніться до адміністратора, щоб скинути його.', mfa_no_imp: 'Під час «Увійти як» налаштувати 2FA не можна.', c_four_eyes: 'Цей запис створили або змінили ви — затвердити його має інший наглядач.',
     menu_costs: 'Koszty', menu_costs_sub: 'Видані кошти, витрати з фактурами і залишок',
     menu_costs_sup: 'Нагляд за коштами', menu_costs_sup_sub: 'Баланси і витрати людей, яких вам призначили',
@@ -49,6 +50,7 @@
     err_too_big: 'Файл завеликий (макс. 10 МБ).', err_bad_type: 'Дозволено лише PDF або фото.',
   });
   add('pl', {
+    test_title: 'Konta testowe', test_intro: 'Przełączanie między test1–test10 bez hasła (tylko na czas testu).', test_hint: 'Działa do {date}. Każde przełączenie trafia do dziennika bezpieczeństwa.', test_now: 'teraz', test_switch: 'Przełącz', test_switched: 'Przełączono', test_back: 'Aby wrócić na swoje konto, wyloguj się i zaloguj jak zwykle.', err_test_off: 'Tryb testowy zakończony.',
     err_changed: 'Wpis właśnie się zmienił — sprawdź nową wersję.', err_four_eyes: 'Swój wpis (utworzony lub zmieniony przez Ciebie) akceptuje inny nadzorujący.', err_needs_mfa: 'Ta osoba nie ma jeszcze 2FA — najpierw musi je włączyć w sekcji „Bezpieczeństwo”.', err_mfa_suspect: 'Twoje 2FA ustawiono podczas logowania administratora w Twoim imieniu. Skontaktuj się z administratorem, aby je zresetować.', mfa_no_imp: 'Podczas „Zaloguj jako” nie można ustawić 2FA.', c_four_eyes: 'Ten wpis utworzyłeś(-aś) lub zmieniłeś(-aś) Ty — zaakceptować go musi inny nadzorujący.',
     menu_costs: 'Koszty', menu_costs_sub: 'Wydane środki, wydatki z fakturami i saldo',
     menu_costs_sup: 'Nadzór nad kosztami', menu_costs_sup_sub: 'Salda i wydatki przypisanych osób',
@@ -95,6 +97,7 @@
     err_too_big: 'Plik jest za duży (maks. 10 MB).', err_bad_type: 'Dozwolone tylko PDF lub zdjęcia.',
   });
   add('en', {
+    test_title: 'Test accounts', test_intro: 'Switch between test1–test10 without a password (test period only).', test_hint: 'Active until {date}. Every switch goes to the security log.', test_now: 'now', test_switch: 'Switch', test_switched: 'Switched', test_back: 'To return to your own account, log out and log in as usual.', err_test_off: 'Test mode has ended.',
     err_changed: 'The entry just changed — review the new version.', err_four_eyes: 'An entry you created or edited must be approved by another supervisor.', err_needs_mfa: 'This person has not turned on 2FA yet — they must do it in Security first.', err_mfa_suspect: 'Your 2FA was set up while an administrator was logged in as you. Ask the administrator to reset it.', mfa_no_imp: '2FA cannot be set up during “Log in as”.', c_four_eyes: 'You created or edited this entry — another supervisor must approve it.',
     menu_costs: 'Expenses', menu_costs_sub: 'Funds received, expenses with invoices and balance',
     menu_costs_sup: 'Expense oversight', menu_costs_sup_sub: 'Balances and expenses of people assigned to you',
