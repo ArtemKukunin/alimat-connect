@@ -320,14 +320,14 @@
           <div><label for="fd">${t('valid_from')}</label><input id="fd" type="date" required value="${m1}"></div></div><label for="fn">${t('note')}</label><input id="fn" maxlength="200" placeholder="${t('rate_note_ph')}">`;
         if (['bonus', 'fine', 'deduction'].includes(a)) html = `<h3>${t('pay_' + a)}</h3><div class="two"><div><label for="fa">${t('amount')} (zł)</label><input id="fa" type="number" min="0.01" step="0.01" required></div>
           <div><label for="fd">${t('date')}</label><input id="fd" type="date" required value="${dflt}"></div></div><label for="fn">${t('reason')}</label><input id="fn" maxlength="300" required placeholder="${t('reason_ph_' + a)}">`;
-        if (a === 'fixed') html = `<h3>${t('pay_fixed_set')}</h3><p class="muted small">${t('pay_fixed_hint')}</p><label for="fk">${t('kind')}</label><select id="fk">${['transport', 'housing', 'other'].map(k => `<option value="${k}">${t('fx_' + k)}</option>`).join('')}</select>
+        if (a === 'fixed') html = `<h3>${t('pay_fixed_set')}</h3><p class="muted small">${t('pay_fixed_hint')}</p><label for="fk">${t('pay_kind')}</label><select id="fk">${['transport', 'housing', 'other'].map(k => `<option value="${k}">${t('fx_' + k)}</option>`).join('')}</select>
           <div class="two"><div><label for="fa">${t('amount_month')} (zł)</label><input id="fa" type="number" min="0" step="0.01" required></div><div><label for="fd">${t('valid_from')}</label><input id="fd" type="date" required value="${m1}"></div></div>
           <label for="fn">${t('note')}</label><input id="fn" maxlength="200">
           ${(s.fixed_now || []).length ? `<p class="small">${t('pay_fixed_now')}: ${(s.fixed_now || []).map(f => `${t('fx_' + f.kind)} ${zl(f.amount)}`).join(', ')}</p>` : ''}`;
         if (a === 'payout') html = `<h3>${t('payout_add')}</h3><p class="muted small">${t('payout_for', { month: monthLabel(m) })} · ${t('pay_remaining')}: <b>${zl(s.total.remaining)}</b></p>
           <div class="two"><div><label for="fa">${t('amount')} (zł)</label><input id="fa" type="number" min="0.01" step="0.01" required value="${Number(s.total.remaining) > 0 ? s.total.remaining : ''}"></div><div><label for="fd">${t('paid_on')}</label><input id="fd" type="date" required value="${today()}"></div></div>
           <div class="two"><div><label for="fm">${t('pay_method')}</label><select id="fm">${['card', 'cash', 'transfer'].map(k => `<option value="${k}">${t('pm_' + k)}</option>`).join('')}</select></div>
-          <div><label for="fk">${t('kind')}</label><select id="fk">${['salary', 'advance', 'bonus'].map(k => `<option value="${k}">${t('po_' + k)}</option>`).join('')}</select></div></div><label for="fn">${t('note')}</label><input id="fn" maxlength="200">`;
+          <div><label for="fk">${t('pay_kind')}</label><select id="fk">${['salary', 'advance', 'bonus'].map(k => `<option value="${k}">${t('po_' + k)}</option>`).join('')}</select></div></div><label for="fn">${t('note')}</label><input id="fn" maxlength="200">`;
         pf.innerHTML = `<form class="form card calm" id="paf">${html}<button class="btn primary">${t('save')}</button></form>`;
         pf.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         const g = id => (pf.querySelector('#' + id) || {}).value;
