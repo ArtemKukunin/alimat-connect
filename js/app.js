@@ -526,7 +526,7 @@
     return `<article class="card ann k-${kind} ${unread ? 'unread' : ''}" data-ann="${a.id}" tabindex="0">
       <div class="meta"><span class="kind-pill k-${kind}">${esc(t('kind_' + kind))}</span><span class="scope">${esc(AL.comms ? AL.comms.targetLabel(a) : scopeLabel(a))}</span><time>${esc(fAgo(a.created_at))}</time></div>
       <h3>${esc(tr && tr.title || a.title)}</h3><p class="body">${esc(tr && tr.body || a.body)}</p>${trNote(a)}
-      ${needAck ? `<button class="btn primary small ack-btn" data-ack="${a.id}">${icon('check')}${t('ack_do')}</button>` : (a.require_ack && a.acked_at ? `<p class="acked">${icon('check', 'sm')}${t('ack_done', { date: fDate(a.acked_at) })}</p>` : (unread ? `<button class="btn primary small ack-btn" data-read="${a.id}">${icon('check')}${t('read_do')}</button>` : ''))}
+      ${needAck ? `<button class="btn primary small ack-btn" data-ack="${a.id}">${icon('check')}${t('ack_do')}</button>` : (a.require_ack && a.acked_at ? `<p class="acked">${icon('check', 'sm')}${t('ack_done', { date: fDate(a.acked_at) })}</p>` : (unread && (!AL.comms || AL.comms.isRecipient(a)) ? `<button class="btn primary small ack-btn" data-read="${a.id}">${icon('check')}${t('read_do')}</button>` : ''))}
       <div class="foot"><span>${esc(a.author_name || '')}</span>${st ? `<button class="link reads" data-rep="${a.id}">${t('reads', { n: st.reads, total: st.audience })}${a.require_ack ? ' · ' + t('acks_n', { n: st.acks }) : ''}</button>` : ''}</div></article>`;
   }
   function bindAnn(v, anns) {

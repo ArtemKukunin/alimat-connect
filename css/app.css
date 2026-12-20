@@ -659,3 +659,10 @@ button.pill { border: 0; cursor: pointer; }
 .occ { display: inline-flex; align-items: baseline; gap: 5px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .occ small { display: inline; white-space: nowrap; }
 .occ .link.who { width: auto; text-align: left; display: inline; }
+/* audience picker rows: checkbox + label in one left-aligned line (".dep" is also a card class elsewhere) */
+.tgt-picker label.tgt { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; padding: 8px 4px; margin: 0; background: none; border: 0; box-shadow: none; min-width: 0; }
+.tgt-picker label.tgt span { overflow-wrap: anywhere; }
+/* inline add forms: the button keeps its label on one line, the input takes the rest */
+.inline-form { display: flex; align-items: center; gap: 8px; }
+.inline-form input { flex: 1 1 auto; min-width: 0; }
+.inline-form .btn { flex: 0 0 auto; white-space: nowrap; }
