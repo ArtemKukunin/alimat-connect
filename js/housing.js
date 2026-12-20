@@ -132,7 +132,7 @@
             ${h.price_bed != null ? `<p class="small">${U().icon('sheet', 'sm')}${t('price_bed')}: <b>${esc(fmtPrice(h.price_bed, h.price_unit))}</b></p>` : ''}
             <div class="map-btns">${mapBtns(h).replace('<div class="map-btns">', '').replace(/<\/div>$/, '')}<button class="btn small" data-hn="${h.id}">${icon('edit')}${t('notes')}${h.notes_count ? ` (${h.notes_count})` : ''}</button></div>
             ${h.rooms.map(r => { const inR = live.filter(s => s.room_id === r.id); return `<div class="g-row room"><span class="gk">${esc(r.name)}</span>
-              <span class="grow">${inR.map(s => `<button class="link who" data-person="${s.person_id}">${esc(s.name)}</button>${s.gender ? ` <small>${s.gender === 'f' ? '♀' : '♂'}</small>` : ''}${s.partner_id && inR.some(y => y.person_id === s.partner_id) ? ` <small title="${t('partner')}">💑</small>` : ''}${s.nationality ? ` <small class="muted">${esc(s.nationality)}</small>` : ''}${s.date_to ? ` <small>${t('until', { date: fDate(s.date_to) })}</small>` : ''}`).join(', ') || `<small class="muted">${t('room_empty')}</small>`}</span>
+              <span class="grow occs">${inR.map(s => `<span class="occ"><button class="link who" data-person="${s.person_id}">${esc(s.name)}</button>${s.gender ? `<small>${s.gender === 'f' ? '♀' : '♂'}</small>` : ''}${s.partner_id && inR.some(y => y.person_id === s.partner_id) ? `<small title="${t('partner')}">💑</small>` : ''}${s.nationality ? `<small class="muted">${esc(s.nationality)}</small>` : ''}${s.date_to ? `<small>${t('until', { date: fDate(s.date_to) })}</small>` : ''}</span>`).join('') || `<small class="muted">${t('room_empty')}</small>`}</span>
               <span class="pill ${inR.length < r.beds ? 'green' : ''}">${inR.length}/${r.beds}</span>
               ${can ? `<button class="iconbtn sm" data-er="${r.id}" data-h="${h.id}" aria-label="${t('edit')}">${icon('edit')}</button>${inR.length < r.beds ? `<button class="iconbtn sm" data-settle="${r.id}" data-h="${h.id}" aria-label="${t('settle')}">${icon('plus')}</button>` : ''}` : ''}</div>`; }).join('') || `<p class="muted small">${t('no_rooms')}</p>`}
             ${live.filter(s => !s.room_id).length ? `<p class="small">${t('no_room_assigned')}: ${live.filter(s => !s.room_id).map(s => `<button class="link who" data-person="${s.person_id}">${esc(s.name)}</button>`).join(', ')}</p>` : ''}
@@ -242,6 +242,8 @@
       $('#rtr-add').onclick = () => $('#rtr').insertAdjacentHTML('beforeend', runRow());
       $('#f-rt').onsubmit = async e => {
         e.preventDefault(); const dl = dest.get();
+        const lastOff = order.length ? Math.max(...order.map(x => Number(x.offset) || 0)) : 0;
+        if (($('#rtdn').value || dl.address) && Number($('#rtdo').value) <= lastOff) { toast(t('route_dest_after_stops', { min: lastOff + 1 }), 'bad'); $('#rtdo').focus(); return; }
         const runs = [...el.querySelectorAll('.run')].map(x => ({ label: x.querySelector('.rl').value.trim(), start: x.querySelector('.rs').value })).filter(x => x.start);
         const ok = await guard(() => ST.api.saveRoute({ id: r.id, project_id: r.project_id || ctx.pid, name: $('#rtn').value, vehicle: $('#rtv').value, driver_id: $('#rtd').value,
           dest_name: $('#rtdn').value, dest_address: dl.address, dest_lat: dl.lat, dest_lng: dl.lng, dest_offset: $('#rtdo').value, stops: order, runs, note: $('#rtno').value,

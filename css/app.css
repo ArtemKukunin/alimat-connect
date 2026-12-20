@@ -653,5 +653,9 @@ button.pill { border: 0; cursor: pointer; }
 @media (max-width: 420px) { .three { grid-template-columns: 1fr 1fr; } .three > div:last-child { grid-column: 1 / -1; } }
 
 /* тестовий режим */
-.test-pill { position: fixed; left: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 30; background: #6b21a8; color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: 700 13px/1 var(--f-body, sans-serif); box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }
-@media (min-width: 900px) { .test-pill { bottom: 16px; } }
+.test-pill { display: block; width: 100%; position: static; background: #6b21a8; color: #fff; border: 0; padding: 7px 14px; padding-top: calc(7px + env(safe-area-inset-top, 0px)); font: 700 13px/1.2 var(--f-body, sans-serif); text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+/* room occupants: one compact chip per person */
+.g-row.room .grow.occs { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; }
+.occ { display: inline-flex; align-items: baseline; gap: 5px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.occ small { display: inline; white-space: nowrap; }
+.occ .link.who { width: auto; text-align: left; display: inline; }

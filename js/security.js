@@ -137,7 +137,7 @@
     b.id = 'test-pill'; b.className = 'test-pill'; b.type = 'button';
     b.innerHTML = `TEST · ${esc((ST.me.email || '').split('@')[0])} · ${t('test_switch')}`;
     b.onclick = testSheet;
-    document.body.appendChild(b);
+    document.body.prepend(b);
   }
 
   AL.mfa = { prompt };
