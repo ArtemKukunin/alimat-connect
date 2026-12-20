@@ -89,8 +89,12 @@
   // ---------- форма витрати ----------
   function expenseForm(uid, e, C) {
     const { ST, t, esc, openSheet, closeSheet, guard, toast, render } = U();
-    const projs = ST.struct.projects || [];
-    openSheet(`<h2>${e ? t('c_edit_expense') : t('c_add_expense')}</h2>
+    // a person sees only the projects they work in; supervisors and overseers see all
+    const all = ST.struct.projects || [];
+    const mineOnly = uid === ST.me.id && !AL.isOverseer(ST.me);
+    const ownIds = mineOnly ? AL.myProjects(ST.me) : null;
+    const projs = mineOnly ? all.filter(p => ownIds.includes(p.id) || (e && e.project_id === p.id)) : all;
+    openSheet(`<h2>${e ? (e.status === 'rejected' ? t('c_resubmit') : t('c_edit_expense')) : t('c_add_expense')}</h2>${e && e.status === 'rejected' && e.reason ? `<p class="muted small">${t('c_rejected_because')}: ${esc(e.reason)}</p>` : ''}
       <form class="form" id="xf">
         <div class="two"><div><label for="xd">${t('date')}</label><input id="xd" type="date" required max="${today()}" value="${e ? e.date : today()}"></div>
           <div><label for="xc">${t('c_category')}</label><select id="xc" required>${C.filter(c => c.active || (e && c.id === e.category_id)).map(c => `<option value="${c.id}" ${e && e.category_id === c.id ? 'selected' : ''}>${esc(catName(c))}</option>`).join('')}</select></div></div>
@@ -159,6 +163,7 @@
     const mine = S.own && e.kind === 'expense' && e.status === 'pending';
     const canEdit = e.kind === 'expense' && ((mine) || (S.manage && ['pending', 'approved'].includes(e.status)));
     const canFiles = e.kind === 'expense' && e.status === 'pending' && (mine || S.manage);
+    const resub = S.own && e.kind === 'expense' && e.status === 'rejected' && e.mine_created;
     openSheet(`<h2>${e.kind === 'topup' ? t('c_topup') : esc(catName(e.category))}</h2>
       <div class="pay-total"><div class="pay-line big"><span>brutto</span><b>${money(e.gross, e.currency)}</b></div>
         ${e.net != null ? `<div class="pay-line"><span>netto${e.vat ? ' · VAT ' + esc(/\d/.test(e.vat) ? e.vat + '%' : e.vat) : ''}</span><b>${money(e.net, e.currency)}</b></div>` : ''}</div>
@@ -174,6 +179,7 @@
         ${S.manage && e.status === 'pending' && e.mine_created ? `<p class="muted small">${t('c_four_eyes')}</p>` : ''}
         ${S.manage && e.status === 'pending' && !e.mine_created ? `<button class="btn good" data-a="approved">${icon('check')}${t('c_approve')}</button><button class="btn danger" data-a="rejected">${t('c_reject')}</button>` : ''}
         ${canEdit ? `<button class="btn" data-a="edit">${icon('edit')}${t('edit')}</button>` : ''}
+        ${resub ? `<button class="btn primary" data-a="edit">${icon('edit')}${t('c_resubmit')}</button>` : ''}
         ${(mine || (S.manage && e.status !== 'cancelled')) ? `<button class="btn ghost" data-a="cancelled">${t('c_cancel_entry')}</button>` : ''}
         <button class="btn ghost" data-a="hist">${icon('clock')}${t('c_history')}</button></div><div id="eh"></div>`, el => {
       el.querySelectorAll('[data-of]').forEach(b => b.onclick = async () => {

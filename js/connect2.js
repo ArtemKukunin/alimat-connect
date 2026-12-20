@@ -74,11 +74,16 @@
     return list.length > 2 ? list.slice(0, 2).join(', ') + ' +' + (list.length - 2) : list.join(', ');
   }
 
+  // an announcement stays on top until the person confirms it: needs-ack → "I have read it", others → "Read"
+  function isPending(a, me) {
+    if (a.author_id === me.id || !isRecipient(a)) return false;
+    return (a.require_ack && !a.acked_at) || !a.read;
+  }
   function alerts(anns) {
     const { t, esc, icon, annCard } = U();
     const me = U().ST.me, now = new Date();
-    const pending = anns.filter(a => a.require_ack && !a.acked_at && a.author_id !== me.id && isRecipient(a));
-    const pinned = anns.filter(a => a.pinned_until && new Date(a.pinned_until) > now && isRecipient(a) && !(a.require_ack && !a.acked_at));
+    const pending = anns.filter(a => isPending(a, me));
+    const pinned = anns.filter(a => a.pinned_until && new Date(a.pinned_until) > now && isRecipient(a) && !isPending(a, me));
     let h = '';
     if (pending.length) {
       const reminded = pending.some(a => a.reminded_at);
@@ -240,7 +245,7 @@
     openSheet(`<h2>${t('my_acks')}</h2><p class="muted">${t('my_acks_sub')}</p>${acksList(list)}`);
   }
 
-  AL.comms = { alerts, history, compose, report, personAcks, myAcksSheet, targetLabel, isRecipient, KINDS };
+  AL.comms = { alerts, history, compose, report, personAcks, myAcksSheet, targetLabel, isRecipient, isPending, KINDS };
 
   // ---------- конструктор груп ----------
   const DAYS = [1, 2, 3, 4, 5, 6, 7];

@@ -480,6 +480,7 @@
     const openPolls = polls.filter(p => !p.voted && p.author_id !== me.id);
     const donePolls = polls.filter(p => p.voted || p.author_id === me.id);
     const ob = pickOnboarding(onb);
+    const feed = AL.comms ? anns.filter(a => !AL.comms.isPending(a, me)) : anns;
     const hello = t('hello', { name: me.full_name.split(' ')[0] });
     v.innerHTML = `${header(hello, [me.position || t('role_' + me.role), place(me)].filter(Boolean).join(' · '))}
       ${blockBanner()}
@@ -494,7 +495,7 @@
       ${myTasks.length ? `<h2 class="sec">${t('my_tasks')} <span class="count">${myTasks.length}</span></h2><div class="stack">${myTasks.map(taskCard).join('')}</div>` : ''}
       ${openPolls.length ? `<h2 class="sec">${t('polls')} <span class="count">${openPolls.length}</span></h2><div class="stack">${openPolls.map(pollCard).join('')}</div>` : ''}
       <h2 class="sec">${t('announcements')}</h2>
-      <div class="stack">${anns.length ? anns.slice(0, 8).map(a => annCard(a, stats[a.id])).join('') : `<div class="empty">${t('no_announcements')}</div>`}</div>
+      <div class="stack">${feed.length ? feed.slice(0, 8).map(a => annCard(a, stats[a.id])).join('') : `<div class="empty">${t('no_announcements')}</div>`}</div>
       ${anns.length > 8 ? `<button class="btn wide" id="all-comms">${t('comms_all')} (${anns.length})</button>` : ''}
       ${donePolls.length ? `<h2 class="sec">${t('polls_done')}</h2><div class="stack">${donePolls.map(pollCard).join('')}</div>` : ''}`;
     $$('[data-qt]', v).forEach(b => b.onclick = () => { const [tab, seg] = b.dataset.qt.split(':'); ST.tab = tab; if (seg) ST.libSeg = seg; ST.guide = null; ST.folder = null; ST.docPerson = null; render(); });
@@ -525,15 +526,15 @@
     return `<article class="card ann k-${kind} ${unread ? 'unread' : ''}" data-ann="${a.id}" tabindex="0">
       <div class="meta"><span class="kind-pill k-${kind}">${esc(t('kind_' + kind))}</span><span class="scope">${esc(AL.comms ? AL.comms.targetLabel(a) : scopeLabel(a))}</span><time>${esc(fAgo(a.created_at))}</time></div>
       <h3>${esc(tr && tr.title || a.title)}</h3><p class="body">${esc(tr && tr.body || a.body)}</p>${trNote(a)}
-      ${needAck ? `<button class="btn primary small ack-btn" data-ack="${a.id}">${icon('check')}${t('ack_do')}</button>` : (a.require_ack && a.acked_at ? `<p class="acked">${icon('check', 'sm')}${t('ack_done', { date: fDate(a.acked_at) })}</p>` : '')}
+      ${needAck ? `<button class="btn primary small ack-btn" data-ack="${a.id}">${icon('check')}${t('ack_do')}</button>` : (a.require_ack && a.acked_at ? `<p class="acked">${icon('check', 'sm')}${t('ack_done', { date: fDate(a.acked_at) })}</p>` : (unread ? `<button class="btn primary small ack-btn" data-read="${a.id}">${icon('check')}${t('read_do')}</button>` : ''))}
       <div class="foot"><span>${esc(a.author_name || '')}</span>${st ? `<button class="link reads" data-rep="${a.id}">${t('reads', { n: st.reads, total: st.audience })}${a.require_ack ? ' · ' + t('acks_n', { n: st.acks }) : ''}</button>` : ''}</div></article>`;
   }
   function bindAnn(v, anns) {
     $$('[data-ann]', v).forEach(c => c.onclick = async e => {
-      if (e.target.closest('[data-ack],[data-rep],[data-orig]')) return;
+      if (e.target.closest('[data-ack],[data-read],[data-rep],[data-orig]')) return;
       c.classList.toggle('open');
-      if (c.classList.contains('unread')) { c.classList.remove('unread'); await guard(() => ST.api.markRead(c.dataset.ann)); updateBadges(); }
     });
+    $$('[data-read]', v).forEach(b => b.onclick = async () => { b.disabled = true; const ok = await guard(async () => { await ST.api.markRead(b.dataset.read); return true; }); if (ok) { updateBadges(); render(); } else b.disabled = false; });
     $$('[data-ack]', v).forEach(b => b.onclick = async () => { const ok = await guard(async () => { await ST.api.ackAnnouncement(b.dataset.ack); return true; }); if (ok) { toast(t('ack_saved'), 'good'); render(); } });
     $$('[data-rep]', v).forEach(b => b.onclick = () => AL.comms && AL.comms.report((anns || []).find(a => a.id === b.dataset.rep)));
   }
