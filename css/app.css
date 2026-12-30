@@ -672,3 +672,20 @@ button.pill { border: 0; cursor: pointer; }
 .cellbtn{min-width:72px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;background:var(--card,#fff);font:inherit;cursor:pointer;text-align:right}
 .cellbtn small{display:block;font-size:11px;opacity:.7}
 .cellbtn.empty{color:var(--muted,#999);text-align:center}
+/* Dział rekrutacji */
+.vac-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.vac-card{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vac-card.off{opacity:.6}
+.vac-card b,.vac-card small{overflow-wrap:anywhere}
+.vac-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:6px 0;text-align:center}
+.vac-stats span{display:flex;flex-direction:column;background:var(--bg2,#f6f6f6);border-radius:8px;padding:4px 2px;min-width:0}
+.vac-stats small{font-size:10px;opacity:.75;overflow-wrap:anywhere}
+.vac-stats .warn b{color:#b45309}
+.note.warn{background:#fff7ed;border-left:3px solid #f59e0b;padding:8px;border-radius:6px}
+.note.bad ul,.note.warn ul{margin:4px 0 0 18px;padding:0}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.5px}
+details.mrz textarea{width:100%}
+.apply{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.apply-logo{height:36px}
+.apply h1{font-size:22px;margin:0 0 4px;overflow-wrap:anywhere}
+@media (max-width:420px){.vac-stats{grid-template-columns:repeat(3,1fr)}}

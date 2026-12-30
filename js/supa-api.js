@@ -7,7 +7,7 @@
   function err(e) {
     const msg = (e && (e.message || e.error_description)) || String(e);
     if (msg.startsWith('RATE_LIMIT|')) return new AL.ApiError('RATE_LIMIT', msg.split('|')[1]);
-    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED', 'NEED_CONTACT', 'NEED_VACANCY', 'ONE_CURRENCY', 'TAKEN', 'OVERLAP', 'NEED_REASON']
+    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED', 'NEED_CONTACT', 'NEED_VACANCY', 'ONE_CURRENCY', 'TAKEN', 'OVERLAP', 'NEED_REASON', 'DUP_HARD']
       .find(c => msg.includes(c));
     return new AL.ApiError(code || 'ERROR', msg);
   }
@@ -339,6 +339,15 @@
     async compEntryCancel(id, reason) { return rpc('comp_entry_cancel', { p_id: id, p_reason: reason }); },
     async contractSet(uid, kind, hpd, from, note) { return rpc('contract_set', { p_user: uid, p_kind: kind, p_hpd: Number(hpd) || 8, p_from: from, p_note: note || null }); },
     async contractHistory(uid) { return rpc('contract_history', { p_user: uid }); },
+    // ----- dział rekrutacji -----
+    async recruitMe() { return rpc('recruit_me'); },
+    async recruitPerms() { return rpc('recruit_perms_list'); },
+    async recruitPermSet(uid, edit, head) { return rpc('recruit_perm_set', { p_user: uid, p_edit: !!edit, p_head: !!head }); },
+    async candidateCheck(p) { return rpc('candidate_check', { p }); },
+    async candidateReview(id, ok, note) { return rpc('candidate_review', { p_id: id, p_approve: !!ok, p_note: note || null }); },
+    async refLink(vid) { return rpc('ref_link_get', { p_vacancy: vid }); },
+    async applyInfo(code) { return rpc('apply_info', { p_code: code }); },
+    async applyPublic(code, p) { return rpc('apply_public', { p_code: code, p }); },
     // ----- partnerzy (pośrednicy) -----
     async partnerMe() { return rpc('partner_me'); },
     async partnerList() { return rpc('partner_list'); },

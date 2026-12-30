@@ -389,6 +389,7 @@
       AL.can.payroll && AL.can.payroll(me) && ['hrcomp', 'sheet', t('menu_hrcomp')],
       ST.costMe && ST.costMe.enabled && ['costs', 'wallet', t('menu_costs')],
       ST.costMe && ST.costMe.supervisor && ['costs_sup', 'wallet', t('menu_costs_sup')],
+      ST.recruitMe && ST.recruitMe.staff && ['recruit', 'people', t('menu_recruit')],
       ST.partnerMe && (ST.partnerMe.staff || ST.partnerMe.fin || ST.partnerMe.admin) && ['partners', 'key', t('menu_partners')],
       ['export', 'sheet', t('menu_export')],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people', t('menu_invstats')],
@@ -1011,6 +1012,7 @@
       ST.costMe && ST.costMe.enabled && ['costs', 'wallet'],
       ST.costMe && ST.costMe.supervisor && ['costs_sup', 'wallet'],
       ST.costMe && ST.costMe.admin && ['costs_admin', 'key'],
+      ST.recruitMe && ST.recruitMe.staff && ['recruit', 'people'],
       ST.partnerMe && (ST.partnerMe.staff || ST.partnerMe.fin || ST.partnerMe.admin) && ['partners', 'people'],
       ['export', 'sheet'],
       ['security', 'shield'],
@@ -1220,6 +1222,7 @@
       if (AL.security) await AL.security.afterLogin().catch(e => console.warn(e));
       ST.costMe = ST.api.costMe ? await ST.api.costMe().catch(() => null) : null;
       ST.partnerMe = ST.api.partnerMe ? await ST.api.partnerMe().catch(() => null) : null;
+      ST.recruitMe = ST.api.recruitMe ? await ST.api.recruitMe().catch(() => null) : null;
       ST.struct = ST.api.structure2 ? await ST.api.structure2().catch(() => ST.api.structure()) : await ST.api.structure();
       ST.tab = 'home'; ST.detail = null;
       ST.consentGate = AL.consentGate ? await AL.consentGate().catch(() => null) : null;
@@ -1235,11 +1238,19 @@
     try { const l = localStorage.getItem('alimat-lang'); if (l) ST.lang = l; else { const n = (navigator.language || 'pl').slice(0, 2); if (LANGS.some(x => x[0] === n)) ST.lang = n; } } catch (e) { /* */ }
     try { const inv = new URL(location.href).searchParams.get('invite'); if (inv) ST.pendingInvite = inv; } catch (e) { /* */ }
     try { ST.cabinet = localStorage.getItem('alimat-cabinet') || null; } catch (e) { /* */ }
+    let applyCode = null; try { applyCode = new URL(location.href).searchParams.get('apply'); } catch (e) { /* */ }
     const cfg = window.ALIMAT_CONFIG || {};
     AL.COMPANY = Object.assign({ name: 'Alimat Group', site: 'https://alimatgroup.com', phone: '+48 517 654 267', whatsapp: '48517654267', phone_companies: '+48 453 194 629', email: 'kontakt@alimatgroup.com' }, cfg.COMPANY || {});
     const live = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase && !cfg.FORCE_DEMO;
     ST.api = live ? AL.liveApi : AL.demoApi;
     // якщо сервер не відповідає (немає мережі, сервер прокидається), показуємо зрозуміле повідомлення замість порожнього екрана
+    // publiczny formularz zgłoszenia z linku polecającego — bez logowania
+    if (applyCode && AL.rc) {
+      document.body.innerHTML = '<main id="apply-root"></main><div id="toast" class="toast" role="status" aria-live="polite"></div>';
+      try { await ST.api.init(cfg); } catch (e) { console.error(e); }
+      await AL.rc.renderApply(applyCode, ST.api);
+      return;
+    }
     const startOk = await Promise.race([(async () => { await ST.api.init(cfg); await boot(); return true; })().catch(e => { console.error(e); return false; }), new Promise(r => setTimeout(() => r(false), 20000))]);
     if (!startOk) { shell(); renderOffline(); }
     if (AL.loginLinkError) toast(t('qr_expired'), 'bad');

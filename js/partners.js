@@ -4,17 +4,30 @@
   const AL = window.AL;
   const U = () => AL.ui;
   const CUR = ['PLN', 'EUR', 'USD', 'UAH', 'GBP', 'CZK'];
-  const STATUSES = ['new', 'accepted', 'awaiting', 'working', 'dismissed', 'resigned', 'rejected'];
+  const STATUSES = ['new', 'contacted', 'checked', 'accepted', 'arriving', 'arrived', 'awaiting', 'working', 'inactive', 'no_hire', 'dismissed', 'resigned', 'rejected'];
+  // ankieta kandydata (pola jak w Hrappce) — zapisywane w candidates.data
+  const QFIELDS = [['position', 'text'], ['residence', 'text'], ['education', 'sel:none,primary,vocational,secondary,higher'], ['languages', 'text'], ['profession', 'text'],
+    ['planned_arrival', 'date'], ['actual_arrival', 'date'], ['referrer', 'text'], ['permit_status', 'text'], ['pesel', 'sel:yes,no'], ['whatsapp', 'text']];
   const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const money = (v, c) => (v == null ? '—' : Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (c === 'PLN' ? 'zł' : c || ''));
   const st = () => { const S = U().ST; if (!S.pt) S.pt = { seg: 'partners', partner: null, cStatus: '', cPartner: '', pseg: 'vacancies' }; return S.pt; };
-  const cls = s => ({ new: 'info', accepted: 'info', awaiting: 'warn', working: 'good', dismissed: 'ghost', resigned: 'ghost', rejected: 'bad', duplicate: 'bad',
+  const cls = s => ({ new: 'info', review: 'warn', contacted: 'info', checked: 'info', arriving: 'warn', arrived: 'good', inactive: 'ghost', no_hire: 'bad', accepted: 'info', awaiting: 'warn', working: 'good', dismissed: 'ghost', resigned: 'ghost', rejected: 'bad', duplicate: 'bad',
     due: 'warn', paid: 'info', confirmed: 'good', sent: 'info', disputed: 'bad' }[s] || 'ghost');
   const pill = (s, prefix) => `<span class="pill ${cls(s)}">${U().esc(U().t((prefix || 'pt_st_') + s))}</span>`;
   const f = (el, id) => el.querySelector('#' + id);
   const val = (el, id) => (f(el, id) ? f(el, id).value.trim() : '');
   const sums = list => { const o = {}; list.forEach(a => { o[a.currency] = (o[a.currency] || 0) + Number(a.amount); }); return Object.entries(o).map(([c, v]) => money(v, c)).join(' · ') || '—'; };
   function exp(name, list, cols) { if (AL.exportObjects) AL.exportObjects(name, list, cols); }
+
+  // wynik sprawdzenia duplikatów (rekruter widzi szczegóły, partner tylko informację)
+  function dupHtml(d) {
+    const { t, esc, fDate } = U();
+    if (!d) return '';
+    if (typeof d.hard === 'boolean') return d.hard ? `<p class="note bad">${t('rc_dup_hard_partner')}</p>` : d.soft ? `<p class="note warn">${t('rc_dup_soft_partner')}</p>` : '';
+    const row = x => `<li><b>${esc(x.first_name + ' ' + x.last_name)}</b>${x.birth_date ? ' · ' + esc(fDate(x.birth_date)) : ''} · ${esc(t('pt_st_' + x.status))} · ${t('rc_why_' + x.why)}</li>`;
+    return (d.hard.length ? `<div class="note bad"><b>${t('rc_dup_hard')}</b><ul>${d.hard.map(row).join('')}</ul></div>` : '')
+      + (d.soft.length || d.staff.length ? `<div class="note warn"><b>${t('rc_dup_soft')}</b><ul>${d.soft.map(row).join('')}${d.staff.map(x => `<li><b>${esc(x.name)}</b> · ${t('rc_why_staff')}</li>`).join('')}</ul></div>` : '');
+  }
 
   // ---------- wspólne: formularz kandydata ----------
   function candidateForm(c, opts) {
@@ -34,20 +47,49 @@
         <label for="ce">${t('email')}</label><input id="ce" type="email" maxlength="120" value="${esc(c && c.email || '')}">
         <div class="two"><div><label for="cdt">${t('pt_doc_type')}</label><select id="cdt">${['passport', 'id_card', 'other'].map(d => `<option value="${d}" ${c && c.doc_type === d ? 'selected' : ''}>${t('pt_doc_' + d)}</option>`).join('')}</select></div>
           <div><label for="cdn">${t('pt_doc_no')}</label><input id="cdn" maxlength="40" value="${esc(c && c.doc_no || '')}"></div></div>
+        <details class="mrz"><summary class="small">${t('rc_mrz')}</summary><p class="muted small">${t('rc_mrz_hint')}</p><textarea id="cmrz" rows="2" maxlength="120" spellcheck="false" autocapitalize="characters" class="mono" placeholder="P&lt;UKRKOVAL&lt;&lt;IVAN&lt;&lt;&lt;&lt;…"></textarea><div id="mrzres" class="small"></div></details>
+        <div id="dupbox" aria-live="polite"></div>
+        <details ${c && c.data && Object.keys(c.data).length ? 'open' : ''}><summary>${t('rc_questionnaire')}</summary>
+        ${QFIELDS.map(([k, ty]) => { const vv = (c && c.data && c.data[k]) || ''; return `<label for="q_${k}">${t('rc_q_' + k)}</label>` + (ty.startsWith('sel:') ? `<select id="q_${k}"><option value="">—</option>${ty.slice(4).split(',').map(o => `<option value="${o}" ${vv === o ? 'selected' : ''}>${t('rc_o_' + o)}</option>`).join('')}</select>`
+          : `<input id="q_${k}" type="${ty}" maxlength="200" value="${esc(vv)}">`); }).join('')}</details>
         ${!opts.partnerSide ? `<label for="cno">${t('pt_note_internal')}</label><textarea id="cno" rows="2" maxlength="2000">${esc(c && c.note || '')}</textarea>` : ''}
         <p class="muted small">${t('pt_dup_hint')}</p>
         <button class="btn primary">${t('save')}</button></form>`, el => {
+      // sprawdzanie duplikatów w trakcie wpisywania
+      let tm = null;
+      const box = f(el, 'dupbox');
+      const check = () => { clearTimeout(tm); tm = setTimeout(async () => {
+        const q = { id: c ? c.id : null, first_name: val(el, 'cfn'), last_name: val(el, 'cln'), birth_date: val(el, 'cb'), doc_no: val(el, 'cdn'), phone: val(el, 'cph'), email: val(el, 'ce') };
+        if (!q.doc_no && !q.phone && !q.email && !(q.first_name && q.last_name && q.birth_date)) { box.innerHTML = ''; return; }
+        try { box.innerHTML = dupHtml(await ST.api.candidateCheck(q)); } catch (x) { box.innerHTML = ''; }
+      }, 500); };
+      ['cfn', 'cln', 'cb', 'cdn', 'cph', 'ce'].forEach(id => f(el, id).addEventListener('change', check));
+      if (c) check();
+      const mz = f(el, 'cmrz'); if (mz) mz.oninput = () => {
+        const r = AL.mrz ? AL.mrz.parse(mz.value) : null, out = f(el, 'mrzres');
+        if (!r) { out.innerHTML = ''; return; }
+        if (!r.ok) { out.innerHTML = `<span class="bad">${t('rc_mrz_bad')}</span>`; return; }
+        const cur = { cln: val(el, 'cln'), cfn: val(el, 'cfn'), cdn: val(el, 'cdn'), cb: val(el, 'cb') };
+        const want = { cln: r.last, cfn: r.first, cdn: r.doc, cb: r.birth };
+        const diff = Object.keys(want).filter(k => want[k] && cur[k] && AL.mrz.norm(cur[k]) !== AL.mrz.norm(want[k]));
+        out.innerHTML = `<p class="good">${t('rc_mrz_ok')}: <b>${esc(r.last)} ${esc(r.first)}</b> · ${esc(r.doc)} · ${esc(r.birth)} · ${esc(r.nat)} · ${t('rc_mrz_exp')} ${esc(r.expiry)}</p>
+          ${diff.length ? `<p class="bad">${t('rc_mrz_diff')}: ${diff.map(k => esc(cur[k]) + ' → <b>' + esc(want[k]) + '</b>').join(', ')}</p>` : ''}
+          <button type="button" class="btn small" id="mrzfill">${t('rc_mrz_fill')}</button>`;
+        f(out, 'mrzfill').onclick = () => { f(el, 'cln').value = r.last; f(el, 'cfn').value = r.first; f(el, 'cdn').value = r.doc; if (r.birth) f(el, 'cb').value = r.birth; f(el, 'cdt').value = 'passport';
+          if (r.sex) f(el, 'cg').value = r.sex; if (!val(el, 'cn')) f(el, 'cn').value = r.nat; mz.oninput(); check(); };
+      };
       f(el, 'cf').onsubmit = async e => {
         e.preventDefault();
         const p = { first_name: val(el, 'cfn'), last_name: val(el, 'cln'), birth_date: val(el, 'cb'), gender: val(el, 'cg'), nationality: val(el, 'cn'),
           phone: val(el, 'cph'), email: val(el, 'ce'), doc_type: val(el, 'cdt'), doc_no: val(el, 'cdn') };
+        p.data = Object.assign({}, c && c.data || {}); QFIELDS.forEach(([k]) => { const x = val(el, 'q_' + k); if (x) p.data[k] = x; else delete p.data[k]; });
         if (f(el, 'cno')) p.note = val(el, 'cno');
         let r;
         if (c) r = await guard(async () => { await ST.api.candidateUpdate({ ...p, id: c.id }); return {}; });
         else { p.vacancy_id = val(el, 'cv'); if (f(el, 'cp')) p.partner_id = val(el, 'cp'); r = await guard(() => ST.api.candidateAdd(p)); }
         if (!r) return;
         closeSheet();
-        if (r.duplicate) toast(t('pt_dup_found'), 'bad'); else toast(t('saved'), 'good');
+        if (r.duplicate) toast(t('pt_dup_found'), 'bad'); else if (r.review) toast(t('rc_review_created'), ''); else toast(t('saved'), 'good');
         render();
       };
     });
@@ -60,24 +102,33 @@
     openSheet(`<h2>${esc(c.first_name + ' ' + c.last_name)}</h2>
       <p>${pill(c.status)}${c.partner ? ` <span class="muted small">${esc(c.partner)}</span>` : ` <span class="muted small">${t('pt_own')}</span>`}</p>
       ${c.duplicate_note ? `<p class="note bad">${esc(t('pt_dup_note'))}</p>` : ''}
+      ${c.review === 'pending' ? `<div class="card warn"><b>${t('rc_review_title')}</b><p class="small">${t('rc_review_why_' + (c.dup_reason || 'phone'))}${c.dup_name ? ': <b>' + esc(c.dup_name) + '</b>' : ''}</p>
+        ${opts.staff && !opts.partnerSide ? `<div class="actions wrap"><button class="btn good" id="rvok">${t('rc_review_ok')}</button><button class="btn danger" id="rvno">${t('rc_review_no')}</button></div>` : `<p class="muted small">${t('rc_review_wait')}</p>`}</div>` : ''}
+      ${c.review && c.review !== 'pending' && opts.staff ? `<p class="muted small">${t('rc_reviewed_' + c.review)}${c.reviewed_by ? ' · ' + esc(c.reviewed_by) : ''}</p>` : ''}
       <dl class="kv">
         <dt>${t('pt_vacancy')}</dt><dd>${esc(c.vacancy || '—')}</dd><dt>${t('project')}</dt><dd>${esc(c.project || '—')}</dd>
         <dt>${t('pt_birth')}</dt><dd>${esc(c.birth_date ? fDate(c.birth_date) : '—')}</dd><dt>${t('pt_nationality')}</dt><dd>${esc(c.nationality || '—')}</dd>
         <dt>${t('pt_phone')}</dt><dd>${esc(c.phone || '—')}</dd><dt>${t('email')}</dt><dd>${esc(c.email || '—')}</dd>
         <dt>${t('pt_doc_no')}</dt><dd>${esc(c.doc_no ? t('pt_doc_' + (c.doc_type || 'other')) + ' ' + c.doc_no : '—')}</dd>
         <dt>${t('pt_period')}</dt><dd>${c.start_date ? esc(fDate(c.start_date)) + ' – ' + esc(c.end_date ? fDate(c.end_date) : t('pt_now')) : '—'}</dd>
+        ${QFIELDS.filter(([k]) => c.data && c.data[k]).map(([k, ty]) => `<dt>${t('rc_q_' + k)}</dt><dd>${esc(ty.startsWith('sel:') ? t('rc_o_' + c.data[k]) : ty === 'date' ? fDate(c.data[k]) : c.data[k])}</dd>`).join('')}
+        ${c.data && c.data.message ? `<dt>${t('rc_message')}</dt><dd class="pre">${esc(c.data.message)}</dd>` : ''}
+        ${opts.staff ? `<dt>${t('rc_source')}</dt><dd>${esc(t('rc_src_' + (c.source || 'own')))}${c.ref ? ' · ' + esc(c.ref) : ''}${c.recruiter ? ' · ' + t('rc_recruiter') + ': ' + esc(c.recruiter) : ''}</dd>` : ''}
         ${opts.staff ? `<dt>${t('pt_account')}</dt><dd>${esc(c.profile || t('pt_no_account'))}</dd>${c.note ? `<dt>${t('pt_note_internal')}</dt><dd class="pre">${esc(c.note)}</dd>` : ''}` : ''}
       </dl>
       <h3>${t('pt_history')}</h3><div class="list">${hist.map(h => `<div class="row"><span class="grow"><b>${esc(t('pt_st_' + h.status))}</b><small>${esc(fDate(h.at))}${h.project ? ' · ' + esc(h.project) : ''}${h.by ? ' · ' + esc(h.by) : ''}${h.note ? ' · ' + esc(h.note) : ''}</small></span></div>`).join('') || `<p class="muted small">—</p>`}</div>
-      ${opts.staff && c.status !== 'duplicate' ? `<h3>${t('pt_change_status')}</h3><form class="form" id="sf">
+      ${opts.staff && c.status !== 'duplicate' && c.review !== 'pending' ? `<h3>${t('pt_change_status')}</h3><form class="form" id="sf">
         <div class="two"><div><label for="ss">${t('status')}</label><select id="ss">${STATUSES.map(s => `<option value="${s}" ${s === c.status ? 'selected' : ''}>${esc(t('pt_st_' + s))}</option>`).join('')}</select></div>
           <div><label for="sd">${t('date')}</label><input id="sd" type="date" value="${today()}"></div></div>
         <label for="sp">${t('project')}</label><select id="sp"><option value="">—</option>${projs.map(p => `<option value="${p.id}" ${p.id === c.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
         <label for="sn">${t('note')}</label><input id="sn" maxlength="300">
         <button class="btn primary">${t('save')}</button></form>
         <div class="actions wrap"><button class="btn" id="lk">${t('pt_link_account')}</button></div>` : ''}
-      <div class="actions wrap">${(opts.staff || (opts.partnerSide && c.status === 'new')) ? `<button class="btn" id="ed">${t('edit')}</button>` : ''}</div>`, el => {
+      <div class="actions wrap">${(opts.staff || (opts.partnerSide && ['new', 'review'].includes(c.status))) ? `<button class="btn" id="ed">${t('edit')}</button>` : ''}</div>`, el => {
       const ed = f(el, 'ed'); if (ed) ed.onclick = () => { closeSheet(); candidateForm(c, opts); };
+      const rv = ok => async () => { const n = ok ? '' : (prompt(t('rc_review_note')) || ''); const r = await guard(async () => { await ST.api.candidateReview(c.id, ok, n); return true; }); if (r) { closeSheet(); toast(t('saved'), 'good'); render(); } };
+      if (f(el, 'rvok')) f(el, 'rvok').onclick = rv(true);
+      if (f(el, 'rvno')) f(el, 'rvno').onclick = rv(false);
       const sf = f(el, 'sf'); if (sf) sf.onsubmit = async e => {
         e.preventDefault();
         const ok = await guard(async () => { await ST.api.candidateStatus(c.id, val(el, 'ss'), val(el, 'sp'), val(el, 'sd'), val(el, 'sn')); return true; });
@@ -177,17 +228,17 @@
       f(pv, 'pexp').onclick = () => exp('partnerzy', list, [['name', t('pt_name')], ['country', t('pt_country')], ['tax_id', t('pt_tax_id')], ['rep_name', t('pt_rep')], ['rep_phone', t('pt_phone')], ['rep_email', t('email')], ['manager', t('pt_manager')], ['working', t('pt_working')], ['delivered', t('pt_delivered')], ['pledged', t('pt_pledged')]]);
     } else if (S.seg === 'vacancies') {
       const list = await guard(() => ST.api.vacancyList()) || [];
-      pv.innerHTML = `<button class="btn primary" id="nv">+ ${t('pt_add_vacancy')}</button>
+      pv.innerHTML = `${ST.recruitMe && ST.recruitMe.editor ? `<button class="btn primary" id="nv">+ ${t('pt_add_vacancy')}</button>` : ''}
         <div class="list">${list.map(x => `<button class="row" data-v="${x.id}"><span class="grow"><b>${esc(x.title)}</b><small>${esc([x.project, x.location].filter(Boolean).join(' · '))}</small>
           <small>${t('pt_need_line', { need: x.needed, filled: x.filled, open: x.open })} · ${t('pt_pledged_n', { n: x.pledged_total || 0 })}</small></span>${x.active ? '' : pill('inactive', 'pt_v_')}</button>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`}</div>
         <div class="actions wrap"><button class="btn ghost" id="vexp">${icon('sheet')}${t('menu_export')}</button></div>`;
-      f(pv, 'nv').onclick = () => vacancyForm(null);
+      if (f(pv, 'nv')) f(pv, 'nv').onclick = () => vacancyForm(null);
       pv.querySelectorAll('[data-v]').forEach(b => b.onclick = () => vacancyForm(list.find(x => x.id === b.dataset.v)));
       f(pv, 'vexp').onclick = () => exp('wakaty', list, [['title', t('pt_title')], ['project', t('project')], ['location', t('pt_location')], ['start_date', t('pt_start')], ['needed', t('pt_needed')], ['filled', t('pt_filled')], ['open', t('pt_open')], ['pledged_total', t('pt_pledged')], [x => x.active ? '1' : '0', t('pt_active')]]);
     } else if (S.seg === 'candidates') {
       const [list, partners, vacs] = await Promise.all([guard(() => ST.api.candidateList(S.cPartner || null, S.cStatus || null)), guard(() => ST.api.partnerList()), guard(() => ST.api.vacancyList())]);
       pv.innerHTML = `<div class="scopebar"><select id="fp" aria-label="${t('pt_partner')}"><option value="">${t('pt_all_partners')}</option>${(partners || []).map(p => `<option value="${p.id}" ${S.cPartner === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-        <select id="fs" aria-label="${t('status')}"><option value="">${t('pt_all_statuses')}</option>${[...STATUSES, 'duplicate'].map(s => `<option value="${s}" ${S.cStatus === s ? 'selected' : ''}>${esc(t('pt_st_' + s))}</option>`).join('')}</select></div>
+        <select id="fs" aria-label="${t('status')}"><option value="">${t('pt_all_statuses')}</option>${['review', ...STATUSES, 'duplicate'].map(s => `<option value="${s}" ${S.cStatus === s ? 'selected' : ''}>${esc(t('pt_st_' + s))}</option>`).join('')}</select></div>
         <button class="btn primary" id="nc">+ ${t('pt_cand_add')}</button>${candRows(list || [], true)}
         <div class="actions wrap"><button class="btn ghost" id="cexp">${icon('sheet')}${t('menu_export')}</button></div>`;
       f(pv, 'fp').onchange = e => { S.cPartner = e.target.value; render(); };
@@ -231,25 +282,51 @@
     });
   }
 
+  const VLANGS = ['uk', 'en', 'ru', 'es', 'pt', 'ne', 'ro'];
   function vacancyForm(x) {
     const { t, esc, openSheet, closeSheet, guard, toast, render, ST } = U();
     const projs = (ST.struct && ST.struct.projects) || [];
-    openSheet(`<h2>${x ? t('pt_edit_vacancy') : t('pt_add_vacancy')}</h2><form class="form" id="vf">
-      <label for="vt">${t('pt_title')} *</label><input id="vt" required maxlength="200" value="${esc(x && x.title || '')}">
-      <div class="two"><div><label for="vp">${t('project')}</label><select id="vp"><option value="">—</option>${projs.map(p => `<option value="${p.id}" ${x && x.project_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
-        <div><label for="vn">${t('pt_needed')}</label><input id="vn" type="number" min="0" max="100000" value="${x ? x.needed : 0}"></div></div>
-      <div class="two"><div><label for="vl">${t('pt_location')}</label><input id="vl" maxlength="200" value="${esc(x && x.location || '')}"></div>
-        <div><label for="vs">${t('pt_start')}</label><input id="vs" type="date" value="${esc(x && x.start_date || '')}"></div></div>
-      <label for="vd">${t('pt_description')}</label><textarea id="vd" rows="4" maxlength="5000">${esc(x && x.description || '')}</textarea>
-      <label for="vc">${t('pt_conditions')}</label><textarea id="vc" rows="3" maxlength="3000">${esc(x && x.conditions || '')}</textarea>
-      <label for="vh">${t('pt_housing')}</label><textarea id="vh" rows="2" maxlength="2000">${esc(x && x.housing || '')}</textarea>
-      <label class="switch"><input type="checkbox" id="va" ${!x || x.active ? 'checked' : ''}><span>${t('pt_active_hint')}</span></label>
+    const ed = !!(ST.recruitMe && ST.recruitMe.editor);
+    const ro = ed ? '' : 'disabled';
+    const ta = (id, k, rows) => `<label for="${id}">${t(k)}</label><textarea id="${id}" rows="${rows}" maxlength="8000" ${ro}>${esc(x && x[id.slice(2)] || '')}</textarea>`;
+    const i18n = (x && x.i18n) || {};
+    openSheet(`<h2>${x ? (ed ? t('pt_edit_vacancy') : esc(x.title)) : t('pt_add_vacancy')}${x && x.ref_no ? ' <small class="muted">#' + x.ref_no + '</small>' : ''}</h2>
+      ${!ed ? `<p class="muted small">${t('rc_vac_readonly')}</p>` : ''}<form class="form" id="vf">
+      <label for="vt">${t('pt_title')} *</label><input id="vt" required maxlength="200" value="${esc(x && x.title || '')}" ${ro}>
+      <div class="two"><div><label for="vp">${t('project')}</label><select id="vp" ${ro}><option value="">—</option>${projs.map(p => `<option value="${p.id}" ${x && x.project_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+        <div><label for="v_client">${t('rc_client')}</label><input id="v_client" maxlength="200" value="${esc(x && x.client || '')}" ${ro}></div></div>
+      <div class="two"><div><label for="v_position">${t('rc_position')}</label><input id="v_position" maxlength="200" value="${esc(x && x.position || '')}" ${ro}></div>
+        <div><label for="vl">${t('pt_location')} *</label><input id="vl" maxlength="200" value="${esc(x && x.location || '')}" ${ro}></div></div>
+      <div class="two"><div><label for="vn">${t('pt_needed')}</label><input id="vn" type="number" min="0" max="100000" value="${x ? x.needed : 0}" ${ro}></div>
+        <div><label for="v_owner">${t('rc_owner')}</label><input id="v_owner" disabled value="${esc(x && x.owner || (ST.me && ST.me.full_name) || '')}"></div></div>
+      <div class="two"><div><label for="vs">${t('pt_start')}</label><input id="vs" type="date" value="${esc(x && x.start_date || '')}" ${ro}></div>
+        <div><label for="v_end">${t('pt_end')}</label><input id="v_end" type="date" value="${esc(x && x.end_date || '')}" ${ro}></div></div>
+      ${ta('vd_description', 'pt_description', 4).replace('id="vd_description"', 'id="vd"').replace('for="vd_description"', 'for="vd"')}
+      ${ta('v_requirements', 'rc_requirements', 3)}${ta('v_offer', 'rc_offer', 3)}
+      <div class="two"><div><label for="v_contract">${t('rc_contract')}</label><select id="v_contract" ${ro}><option value="">—</option>${['uop', 'zlecenie', 'temp', 'seasonal', 'b2b', 'other'].map(k => `<option value="${k}" ${x && x.contract_type === k ? 'selected' : ''}>${t('rc_ct_' + k)}</option>`).join('')}</select></div>
+        <div><label for="v_employment">${t('rc_employment')}</label><select id="v_employment" ${ro}><option value="">—</option>${['full', 'part', 'shifts'].map(k => `<option value="${k}" ${x && x.employment === k ? 'selected' : ''}>${t('rc_em_' + k)}</option>`).join('')}</select></div></div>
+      <div class="two"><div><label for="v_sf">${t('rc_salary_from')}</label><input id="v_sf" type="number" min="0" step="0.01" value="${x && x.salary_from != null ? x.salary_from : ''}" ${ro}></div>
+        <div><label for="v_st">${t('rc_salary_to')}</label><input id="v_st" type="number" min="0" step="0.01" value="${x && x.salary_to != null ? x.salary_to : ''}" ${ro}></div></div>
+      <div class="two"><div><label for="v_su">${t('rc_salary_unit')}</label><select id="v_su" ${ro}>${['h', 'month', 'kg'].map(k => `<option value="${k}" ${(x && x.salary_unit || 'h') === k ? 'selected' : ''}>${t('rc_su_' + k)}</option>`).join('')}</select></div>
+        <div><label for="v_cur">${t('pt_currency')}</label><select id="v_cur" ${ro}>${CUR.map(c => `<option ${(x && x.currency || 'PLN') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div></div>
+      <label for="v_hours">${t('rc_work_hours')}</label><input id="v_hours" maxlength="200" value="${esc(x && x.work_hours || '')}" ${ro} placeholder="6:00–18:00, 12 h">
+      <label for="vc">${t('pt_conditions')}</label><textarea id="vc" rows="2" maxlength="3000" ${ro}>${esc(x && x.conditions || '')}</textarea>
+      <label for="vh">${t('pt_housing')}</label><textarea id="vh" rows="2" maxlength="2000" ${ro}>${esc(x && x.housing || '')}</textarea>
+      <label for="v_extra">${t('rc_extra')}</label><textarea id="v_extra" rows="2" maxlength="3000" ${ro}>${esc(x && x.extra || '')}</textarea>
+      <details><summary>${t('rc_translations')}</summary><p class="muted small">${t('rc_translations_hint')}</p>
+        ${VLANGS.map(l => `<fieldset class="card calm"><legend>${l.toUpperCase()}</legend>${['title', 'description', 'requirements', 'offer'].map(k => `<label for="tr_${l}_${k}" class="small">${t(k === 'title' ? 'pt_title' : k === 'description' ? 'pt_description' : 'rc_' + k)}</label>`
+          + (k === 'title' ? `<input id="tr_${l}_${k}" maxlength="200" value="${esc((i18n[l] || {})[k] || '')}" ${ro}>` : `<textarea id="tr_${l}_${k}" rows="2" maxlength="8000" ${ro}>${esc((i18n[l] || {})[k] || '')}</textarea>`)).join('')}</fieldset>`).join('')}</details>
+      <label class="switch"><input type="checkbox" id="va" ${!x || x.active ? 'checked' : ''} ${ro}><span>${t('pt_active_hint')}</span></label>
       ${x ? `<p class="muted small">${t('pt_need_line', { need: x.needed, filled: x.filled, open: x.open })}</p>` : ''}
-      <button class="btn primary">${t('save')}</button></form>`, el => {
+      ${ed ? `<button class="btn primary">${t('save')}</button>` : ''}</form>`, el => {
       f(el, 'vf').onsubmit = async e => {
         e.preventDefault();
+        if (!ed) return;
+        const tr = {}; VLANGS.forEach(l => { const o = {}; ['title', 'description', 'requirements', 'offer'].forEach(k => { const v2 = val(el, 'tr_' + l + '_' + k); if (v2) o[k] = v2; }); if (Object.keys(o).length) tr[l] = o; });
         const id = await guard(() => ST.api.vacancySave({ id: x ? x.id : null, title: val(el, 'vt'), project_id: val(el, 'vp'), needed: Number(val(el, 'vn')) || 0, location: val(el, 'vl'),
-          start_date: val(el, 'vs'), description: val(el, 'vd'), conditions: val(el, 'vc'), housing: val(el, 'vh'), active: f(el, 'va').checked }));
+          start_date: val(el, 'vs'), end_date: val(el, 'v_end'), description: val(el, 'vd'), requirements: val(el, 'v_requirements'), offer: val(el, 'v_offer'), conditions: val(el, 'vc'), housing: val(el, 'vh'),
+          client: val(el, 'v_client'), position: val(el, 'v_position'), contract_type: val(el, 'v_contract'), employment: val(el, 'v_employment'), salary_from: val(el, 'v_sf'), salary_to: val(el, 'v_st'),
+          salary_unit: val(el, 'v_su'), currency: val(el, 'v_cur'), work_hours: val(el, 'v_hours'), extra: val(el, 'v_extra'), i18n: tr, active: f(el, 'va').checked }));
         if (id) { closeSheet(); toast(t('saved'), 'good'); render(); }
       };
     });
@@ -328,7 +405,7 @@
           <form class="form pledge" data-vac="${x.id}"><p class="small"><b>${t('pt_my_pledge')}</b> · ${t('pt_my_delivered', { n: x.my_delivered || 0 })}</p>
             <div class="two"><div><label for="p30_${x.id}">${t('pt_p30')}</label><input id="p30_${x.id}" type="number" min="0" max="10000" value="${x.my_30d == null ? '' : x.my_30d}"></div>
               <div><label for="pl_${x.id}">${t('pt_plater')}</label><input id="pl_${x.id}" type="number" min="0" max="10000" value="${x.my_later == null ? '' : x.my_later}"></div></div>
-            <div class="actions wrap"><button class="btn primary small">${t('pt_save_pledge')}</button><button type="button" class="btn small" data-addc="${x.id}">+ ${t('pt_cand_add')}</button></div></form></div>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`;
+            <div class="actions wrap"><button class="btn primary small">${t('pt_save_pledge')}</button><button type="button" class="btn small" data-addc="${x.id}">+ ${t('pt_cand_add')}</button><button type="button" class="btn small ghost" data-ref="${x.id}">${t('rc_ref_short')}</button></div></form></div>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`;
       pv.querySelectorAll('form.pledge').forEach(fm => fm.onsubmit = async e => {
         e.preventDefault(); const id = fm.dataset.vac;
         const a = f(fm, 'p30_' + id).value, b = f(fm, 'pl_' + id).value;
@@ -336,6 +413,7 @@
         if (ok) { U().toast(t('saved'), 'good'); render(); }
       });
       pv.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => candidateForm(null, { partnerSide: true, vacancies: list, vacancy: b.dataset.addc }));
+      pv.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => AL.rc && AL.rc.refSheet(list.find(x => x.id === b.dataset.ref)));
     } else if (S.pseg === 'candidates') {
       const [list, vacs] = await Promise.all([guard(() => ST.api.candidateList(null, null)), guard(() => ST.api.vacancyList())]);
       pv.innerHTML = `<button class="btn primary" id="nc">+ ${t('pt_cand_add')}</button>${candRows(list || [], false)}
@@ -354,5 +432,6 @@
     }
   }
 
+  AL.pt = { candidateForm, candidateSheet, vacancyForm, candRows, candCols, dupHtml, pill, money, STATUSES };
   AL.screens = Object.assign(AL.screens || {}, { partners: renderStaff, partnerHome: renderPartnerHome });
 })();
