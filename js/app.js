@@ -1256,7 +1256,12 @@
     if (AL.loginLinkError) toast(t('qr_expired'), 'bad');
     if (live) setInterval(() => { if (ST.me && !document.hidden) updateBadges(); }, 30000);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
-    if ('serviceWorker' in navigator && live) navigator.serviceWorker.register('sw.js').catch(() => { });
+    if ('serviceWorker' in navigator && live) {
+      // нова версія програми: оновлюємо сторінку один раз, коли новий service worker перейняв керування
+      let reloaded = false, hadCtrl = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+    }
   }
   document.addEventListener('DOMContentLoaded', start);
 })();
