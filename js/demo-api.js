@@ -380,6 +380,9 @@
         .map(a => ({ ...a, author_name: userName(a.author_id), read: S.reads.some(r => r.announcement_id === a.id && r.user_id === m.id) }))
         .sort((a, b) => b.created_at.localeCompare(a.created_at)));
     },
+    async partnerMe() { return { staff: false, fin: false, admin: false }; },
+    async partnerList() { return []; }, async vacancyList() { return []; }, async candidateList() { return []; },
+    async vacancyStats() { return { vacancies: [], partners: [] }; }, async partnerFinance() { return { accruals: [], payments: [] }; },
     async markRead(id) {
       const m = me();
       if (!S.reads.some(r => r.announcement_id === id && r.user_id === m.id)) { S.reads.push({ announcement_id: id, user_id: m.id }); save(); }

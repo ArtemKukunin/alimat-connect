@@ -7,7 +7,7 @@
   function err(e) {
     const msg = (e && (e.message || e.error_description)) || String(e);
     if (msg.startsWith('RATE_LIMIT|')) return new AL.ApiError('RATE_LIMIT', msg.split('|')[1]);
-    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED']
+    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED', 'NEED_CONTACT', 'NEED_VACANCY', 'ONE_CURRENCY', 'TAKEN']
       .find(c => msg.includes(c));
     return new AL.ApiError(code || 'ERROR', msg);
   }
@@ -327,6 +327,30 @@
       return true;
     },
     async touchSession() { return rpc('touch_session'); },
+    // ----- partnerzy (pośrednicy) -----
+    async partnerMe() { return rpc('partner_me'); },
+    async partnerList() { return rpc('partner_list'); },
+    async partnerGet(id) { return rpc('partner_get', { p_id: id }); },
+    async partnerSave(p) { return rpc('partner_save', { p }); },
+    async partnerRateSave(r) { return rpc('partner_rate_save', { p_partner: r.partner_id, p_project: r.project_id || null, p_kind: r.kind, p_amount: Number(r.amount), p_currency: r.currency, p_days: Number(r.days) || 30, p_from: r.from || null }); },
+    async partnerRateEnd(id, to) { return rpc('partner_rate_end', { p_id: id, p_to: to || null }); },
+    async partnerInvite(id) { return rpc('partner_invite', { p_partner: id }); },
+    async partnerUserSet(pid, uid, on) { return rpc('partner_user_set', { p_partner: pid, p_user: uid, p_active: on }); },
+    async partnerFinAccess(uid, on) { return rpc('partner_fin_access', { p_user: uid, p_on: on }); },
+    async vacancyList() { return rpc('vacancy_list'); },
+    async vacancySave(p) { return rpc('vacancy_save', { p }); },
+    async vacancyStats() { return rpc('vacancy_stats'); },
+    async pledgeSave(vac, horizon, people, note) { return rpc('pledge_save', { p_vacancy: vac, p_horizon: horizon, p_people: Number(people) || 0, p_note: note || null }); },
+    async candidateAdd(p) { return rpc('candidate_add', { p }); },
+    async candidateList(partner, status) { return rpc('candidate_list', { p_partner: partner || null, p_status: status || null }); },
+    async candidateUpdate(p) { return rpc('candidate_update', { p }); },
+    async candidateStatus(id, status, project, date, note) { return rpc('candidate_set_status', { p_id: id, p_status: status, p_project: project || null, p_date: date || null, p_note: note || null }); },
+    async candidateLink(id, profile) { return rpc('candidate_link_profile', { p_id: id, p_profile: profile || null }); },
+    async candidateHistory(id) { return rpc('candidate_history_list', { p_id: id }); },
+    async partnerFinance(id) { return rpc('partner_finance', { p_partner: id || null }); },
+    async partnerPay(pid, ids, paidOn, invoice, note) { return rpc('partner_payment_create', { p_partner: pid, p_accruals: ids, p_paid_on: paidOn, p_invoice: invoice || null, p_note: note || null }); },
+    async partnerPayRespond(id, ok, note) { return rpc('partner_payment_respond', { p_id: id, p_ok: ok, p_note: note || null }); },
+    async partnerPayResend(id, note) { return rpc('partner_payment_resend', { p_id: id, p_note: note || null }); },
     async logExport(what, rows) { const ok = await rpc('export_check', { p_what: what, p_rows: rows || 0 }); if (!ok) throw new AL.ApiError('EXPORT_LIMIT'); },
     async securityEvents(days) { return rpc('security_events_list', { p_days: days || 30 }); },
     async securitySeen() { await rpc('security_events_seen'); },

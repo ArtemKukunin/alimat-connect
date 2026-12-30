@@ -147,7 +147,7 @@
   function tabsFor(me) {
     if (!me) return [];
     const tabs = [{ id: 'home', icon: 'home', label: t('tab_home') }];
-    if (AL.OUTSIDE.includes(me.role)) { tabs.push({ id: 'profile', icon: 'user', label: t('tab_profile') }); return tabs; }
+    if (AL.OUTSIDE.includes(me.role) || me.role === 'partner') { tabs.push({ id: 'profile', icon: 'user', label: t('tab_profile') }); return tabs; }
     if (AL.can.requests(me)) tabs.push({ id: 'requests', icon: 'inbox', label: t('tab_requests') });
     tabs.push({ id: 'library', icon: 'book', label: t('tab_library') });
     if (me.status === 'newcomer') tabs.push({ id: 'firstday', icon: 'flag', label: t('tab_firstday') });
@@ -388,6 +388,7 @@
       AL.can.payroll && AL.can.payroll(me) && ['payroll', 'chart', t('menu_payroll')],
       ST.costMe && ST.costMe.enabled && ['costs', 'wallet', t('menu_costs')],
       ST.costMe && ST.costMe.supervisor && ['costs_sup', 'wallet', t('menu_costs_sup')],
+      ST.partnerMe && (ST.partnerMe.staff || ST.partnerMe.fin || ST.partnerMe.admin) && ['partners', 'key', t('menu_partners')],
       ['export', 'sheet', t('menu_export')],
       (AL.can.invites(me) || AL.isOverseer(me)) && ['invstats', 'people', t('menu_invstats')],
       AL.can.audit(me) && ['audit', 'log', t('menu_audit')],
@@ -493,6 +494,7 @@
   async function renderHome(v) {
     const me = ST.me;
     if (AL.OUTSIDE.includes(me.role) && AL.screens && AL.screens.formerHome) return AL.screens.formerHome(v);
+    if (me.role === 'partner' && AL.screens && AL.screens.partnerHome) return AL.screens.partnerHome(v);
     const showCoord = cabinetOf(me) === 'worker' || me.role === 'leader';
     const [anns, polls, tasks, stats, onb, coords, guides] = await Promise.all([ST.api.announcements2(), ST.api.polls(), ST.api.tasks(), ST.api.announcementStats2().catch(() => ({})), me.status === 'newcomer' ? ST.api.onboarding() : Promise.resolve([]), showCoord ? ST.api.myCoordinators().catch(() => []) : Promise.resolve([]), ST.api.guides(ST.lang).catch(() => [])]);
     const myGuides = guides.filter(g => g.published && !g.can_edit).slice(0, 4);
@@ -1007,6 +1009,7 @@
       ST.costMe && ST.costMe.enabled && ['costs', 'wallet'],
       ST.costMe && ST.costMe.supervisor && ['costs_sup', 'wallet'],
       ST.costMe && ST.costMe.admin && ['costs_admin', 'key'],
+      ST.partnerMe && (ST.partnerMe.staff || ST.partnerMe.fin || ST.partnerMe.admin) && ['partners', 'people'],
       ['export', 'sheet'],
       ['security', 'shield'],
       AL.isGlobal(me) && ['accounts', 'people'],
@@ -1214,6 +1217,7 @@
       ST.lang = ST.me.lang || ST.lang;
       if (AL.security) await AL.security.afterLogin().catch(e => console.warn(e));
       ST.costMe = ST.api.costMe ? await ST.api.costMe().catch(() => null) : null;
+      ST.partnerMe = ST.api.partnerMe ? await ST.api.partnerMe().catch(() => null) : null;
       ST.struct = ST.api.structure2 ? await ST.api.structure2().catch(() => ST.api.structure()) : await ST.api.structure();
       ST.tab = 'home'; ST.detail = null;
       ST.consentGate = AL.consentGate ? await AL.consentGate().catch(() => null) : null;
