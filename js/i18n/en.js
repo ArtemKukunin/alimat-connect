@@ -205,6 +205,9 @@ AL.I18N.en = {
   demo_g_office: "Office and partners",
   demo_doc_note: "In the demo, files are not stored on a server. In the live version the document opens here (the link works for 1 minute and the opening is logged).",
   // --- Кабінети і контакти ---
+  offline_title: "No connection to the server",
+  offline_text: "Could not connect. Check your internet and try again in a moment.",
+  offline_retry: "Try again",
   cab_title: "Sign in to your account",
   cab_choose: "Choose your account type",
   cab_change: "Change",

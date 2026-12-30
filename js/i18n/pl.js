@@ -205,6 +205,9 @@ AL.I18N.pl = {
   demo_g_office: "Biuro i partnerzy",
   demo_doc_note: "W wersji demo pliki nie są zapisywane na serwerze. W wersji roboczej dokument otwiera się tutaj (link działa 1 minutę, otwarcie trafia do dziennika).",
   // --- Кабінети і контакти ---
+  offline_title: "Brak połączenia z serwerem",
+  offline_text: "Nie udało się połączyć. Sprawdź internet i spróbuj ponownie za chwilę.",
+  offline_retry: "Spróbuj ponownie",
   cab_title: "Logowanie do panelu",
   cab_choose: "Wybierz swój panel",
   cab_change: "Zmień",

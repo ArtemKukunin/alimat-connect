@@ -195,7 +195,27 @@
   }
 
   // Рендери виконуються по черзі, щоб швидкі натискання не перемішували екрани
-  function render() { ST.rq = (ST.rq || Promise.resolve()).then(doRender, doRender); return ST.rq; }
+  // Черга малювання екранів. Виклик render() під час малювання (напр. boot() зсередини екрана входу)
+  // не чекає сам на себе: позначаємо «перемалювати ще раз» і одразу повертаємося — інакше взаємне очікування і порожній екран.
+  // Кожне малювання обмежене за часом, щоб завислий запит до сервера не блокував програму назавжди.
+  function render() {
+    if (ST.rendering) { ST.rerender = true; return Promise.resolve(); }
+    ST.rendering = true;
+    const run = async () => {
+      do {
+        ST.rerender = false;
+        const res = await Promise.race([doRender().then(() => 'ok', e => { console.error(e); return 'err'; }), new Promise(r => setTimeout(() => r('timeout'), 25000))]);
+        if (res === 'timeout') { renderOffline(); ST.rerender = false; }
+      } while (ST.rerender);
+    };
+    ST.rq = run().finally(() => { ST.rendering = false; });
+    return ST.rq;
+  }
+  function renderOffline() {
+    const v = $('#view'); if (!v) return;
+    v.innerHTML = `<div class="auth"><div class="card"><h3>${esc(t('offline_title'))}</h3><p class="muted">${esc(t('offline_text'))}</p><button class="btn primary" id="retry-app">${esc(t('offline_retry'))}</button></div>${companyCard()}</div>`;
+    const b = $('#retry-app', v); if (b) b.onclick = () => location.reload();
+  }
   async function doRender() {
     shell();
     const v = $('#view');
@@ -1213,8 +1233,9 @@
     AL.COMPANY = Object.assign({ name: 'Alimat Group', site: 'https://alimatgroup.com', phone: '+48 517 654 267', whatsapp: '48517654267', phone_companies: '+48 453 194 629', email: 'kontakt@alimatgroup.com' }, cfg.COMPANY || {});
     const live = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase && !cfg.FORCE_DEMO;
     ST.api = live ? AL.liveApi : AL.demoApi;
-    await ST.api.init(cfg);
-    await boot();
+    // якщо сервер не відповідає (немає мережі, сервер прокидається), показуємо зрозуміле повідомлення замість порожнього екрана
+    const startOk = await Promise.race([(async () => { await ST.api.init(cfg); await boot(); return true; })().catch(e => { console.error(e); return false; }), new Promise(r => setTimeout(() => r(false), 20000))]);
+    if (!startOk) { shell(); renderOffline(); }
     if (AL.loginLinkError) toast(t('qr_expired'), 'bad');
     if (live) setInterval(() => { if (ST.me && !document.hidden) updateBadges(); }, 30000);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
