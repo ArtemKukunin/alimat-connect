@@ -121,6 +121,42 @@
     });
   }
 
+  // ---------- import ofert z Hrappki (plik JSON z formularzy rekrutacji) ----------
+  function mapHrappka(o, projs) {
+    const clean = x => String(x || '').replace(/•\s*\n\s*/g, '• ').replace(/\n{3,}/g, '\n\n').trim();
+    const byName = n => (projs.find(p => p.name.toLowerCase() === n.toLowerCase()) || {}).id || null;
+    let loc = String(o.location || '').trim(), client = String(o.client || '').trim(), pid = null;
+    if (/\bK3\b/.test(loc)) { pid = byName('Animex K3'); loc = loc.replace(/^K3\s*/, '') + ' (Animex K3)'; }
+    else if (/\bK2\b/.test(loc)) { pid = byName('Animex K2'); loc = loc.replace(/^K2\s*/, '') + ' (Animex K2)'; }
+    else if (/suwałki/i.test(loc)) pid = byName('Animex Suwałki');
+    else if (/bida/i.test(client)) pid = projs.filter(p => /bida/i.test(p.name)).map(p => p).find(p => loc && p.name.toLowerCase().includes(loc.toLowerCase().slice(0, 5)))?.id || null;
+    else { const p = projs.find(p => client && p.name.toLowerCase().includes(client.toLowerCase())); pid = p ? p.id : null; }
+    if (loc === 'Trybunalski') loc = 'Piotrków Trybunalski';
+    loc = loc.replace(/^(\S+)\s+\1$/, '$1');
+    const sf = o.sf ? Number(o.sf) : null, st2 = o.st ? Number(o.st) : null;
+    const i18n = {}; Object.entries(o.i18n || {}).forEach(([l, x]) => { i18n[l] = {}; Object.entries(x).forEach(([k, v]) => { i18n[l][k] = clean(v); }); });
+    return { hrappka_id: o.hid, title: String(o.title || '').trim(), client, project_id: pid, location: loc, description: clean(o.description), requirements: clean(o.requirements), offer: clean(o.offer),
+      contract_type: /o pracę/i.test(o.contract || '') ? 'uop' : /zlecenie/i.test(o.contract || '') ? 'zlecenie' : 'other', salary_from: sf, salary_to: st2, salary_unit: (sf || 0) >= 1000 ? 'month' : 'h',
+      currency: o.cur || 'PLN', work_hours: o.hf && !(o.hf === '00:00' && o.ht === '00:00') ? o.hf + '–' + o.ht : '', needed: Number(o.qty) || 0,
+      start_date: o.df || '', end_date: o.dt || '', active: !(o.dt && o.dt < new Date().toISOString().slice(0, 10)), extra: clean(o.extra), i18n };
+  }
+  async function importHrappka() {
+    const { t, toast, render, ST } = U();
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = async () => {
+      const file = inp.files && inp.files[0]; if (!file) return;
+      if (file.size > 3e6) return toast(t('err_too_big'), 'bad');
+      let list; try { list = JSON.parse(await file.text()); } catch (e) { return toast(t('rc_imp_bad'), 'bad'); }
+      if (!Array.isArray(list) || !list.length || !list.every(o => o && o.hid && o.title)) return toast(t('rc_imp_bad'), 'bad');
+      if (!confirm(t('rc_imp_q', { n: list.length }))) return;
+      const projs = (ST.struct && ST.struct.projects) || [];
+      let ok = 0, bad = 0;
+      for (const o of list) { try { await ST.api.vacancySave(mapHrappka(o, projs)); ok++; } catch (e) { bad++; console.warn('import', o.hid, e); } toast(t('rc_imp_progress', { n: ok + bad, all: list.length })); }
+      toast(t('rc_imp_done', { n: ok, bad }), bad ? 'bad' : 'good'); render();
+    };
+    inp.click();
+  }
+
   // ---------- ekran działu rekrutacji ----------
   async function renderRecruit(v) {
     const { ST, t, esc, header, guard, render, icon, fDate } = U();
@@ -137,7 +173,7 @@
       const shown = list.filter(x => (S.vall || x.active) && (!q || [x.title, x.location, x.client, x.project].join(' ').toLowerCase().includes(q)));
       rv.innerHTML = `<div class="scopebar"><input type="search" id="vq" placeholder="${t('search')}" value="${esc(S.vq || '')}" aria-label="${t('search')}">
           <label class="check"><input type="checkbox" id="vall" ${S.vall ? 'checked' : ''}> ${t('rc_show_closed')}</label></div>
-        ${me.editor ? `<button class="btn primary" id="nv">+ ${t('pt_add_vacancy')}</button>` : `<p class="muted small">${t('rc_vac_readonly')}</p>`}
+        ${me.editor ? `<div class="actions wrap"><button class="btn primary" id="nv">+ ${t('pt_add_vacancy')}</button><button class="btn" id="vimp">${icon('upload')}${t('rc_imp')}</button></div>` : `<p class="muted small">${t('rc_vac_readonly')}</p>`}
         <div class="vac-grid">${shown.map(x => `<div class="card vac-card ${x.active ? '' : 'off'}">
           <div class="row-between"><b class="grow">${esc(x.title)} <small class="muted">#${x.ref_no || ''}</small></b>${x.active ? '' : P().pill('inactive', 'pt_v_')}</div>
           <small class="muted">${esc([x.client || x.project, x.location, x.owner].filter(Boolean).join(' · '))}</small>
@@ -151,6 +187,7 @@
       f(rv, 'vq').oninput = e => { S.vq = e.target.value; clearTimeout(S.vt); S.vt = setTimeout(render, 350); };
       f(rv, 'vall').onchange = e => { S.vall = e.target.checked; render(); };
       if (f(rv, 'nv')) f(rv, 'nv').onclick = () => P().vacancyForm(null);
+      if (f(rv, 'vimp')) f(rv, 'vimp').onclick = importHrappka;
       const by = id => list.find(x => x.id === id);
       rv.querySelectorAll('[data-vo]').forEach(b => b.onclick = () => P().vacancyForm(by(b.dataset.vo)));
       rv.querySelectorAll('[data-vc]').forEach(b => b.onclick = () => { S.seg = 'candidates'; S.vac = b.dataset.vc; render(); });

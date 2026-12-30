@@ -51,7 +51,7 @@
       uidCache = v.data.user ? v.data.user.id : null; meCache = null;
       if (uidCache) { const c = await sb.rpc('claim_prepared_account', { p_lang: 'pl' }); if (c.error) console.warn(c.error); }
     },
-    // ----- тестовий режим (до дати в базі; лише test1..test10@alimat-test.pl) -----
+    // ----- тестовий режим (до дати в базі; лише test1..test12@alimat-test.pl) -----
     async testInfo() { return rpc('test_mode_info'); },
     async testSwitch(email) {
       const r = await sb.functions.invoke('test-switch', { body: { action: 'switch', email } });
