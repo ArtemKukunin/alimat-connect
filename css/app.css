@@ -689,3 +689,8 @@ details.mrz textarea{width:100%}
 .apply-logo{height:36px}
 .apply h1{font-size:22px;margin:0 0 4px;overflow-wrap:anywhere}
 @media (max-width:420px){.vac-stats{grid-template-columns:repeat(3,1fr)}}
+.vv-title{margin:8px 0 4px;overflow-wrap:anywhere}
+.vv-facts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.vv-facts span{background:var(--bg2,#f6f6f6);border-radius:8px;padding:4px 8px;font-size:13px;overflow-wrap:anywhere}
+.vac-card{cursor:pointer}
+.seg .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#F8660D;color:#fff;font-size:11px;line-height:18px}

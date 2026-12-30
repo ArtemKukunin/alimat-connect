@@ -106,6 +106,79 @@
     return (x.salary_from != null ? n(x.salary_from) : '') + (x.salary_to != null && x.salary_to !== x.salary_from ? '–' + n(x.salary_to) : '') + ' ' + (x.currency || 'PLN') + ' / ' + U().t('rc_su_' + (x.salary_unit || 'h'));
   };
 
+  // ---------- podgląd wakatu, kopiowanie ogłoszenia ----------
+  const VL = ['pl', 'uk', 'en', 'ru', 'es', 'pt', 'ro'];
+  // krótkie napisy ogłoszenia w 7 językach (kopiowany tekst idzie do kandydatów)
+  const AD = {
+    pl: { loc: 'Miejsce pracy', pay: 'Wynagrodzenie', hours: 'Godziny pracy', contract: 'Umowa', desc: 'Opis stanowiska', req: 'Wymagania', offer: 'Oferujemy', housing: 'Zakwaterowanie', contact: 'Jeśli oferta Cię interesuje, skontaktuj się:', form: 'Formularz zgłoszeniowy:', h: 'godz.', month: 'mies.', kg: 'kg' },
+    uk: { loc: 'Місце роботи', pay: 'Оплата', hours: 'Години роботи', contract: 'Умова', desc: 'Опис роботи', req: 'Вимоги', offer: 'Пропонуємо', housing: 'Житло', contact: 'Якщо вас цікавить оферта — зв’яжіться:', form: 'Анкета для кандидата:', h: 'год', month: 'міс.', kg: 'кг' },
+    en: { loc: 'Location', pay: 'Pay', hours: 'Working hours', contract: 'Contract', desc: 'Job description', req: 'Requirements', offer: 'We offer', housing: 'Accommodation', contact: 'If you are interested in this offer, contact:', form: 'Application form:', h: 'hour', month: 'month', kg: 'kg' },
+    ru: { loc: 'Место работы', pay: 'Оплата', hours: 'Часы работы', contract: 'Договор', desc: 'Описание работы', req: 'Требования', offer: 'Мы предлагаем', housing: 'Жильё', contact: 'Если вас интересует предложение — свяжитесь:', form: 'Анкета для кандидата:', h: 'час', month: 'мес.', kg: 'кг' },
+    es: { loc: 'Lugar de trabajo', pay: 'Salario', hours: 'Horario', contract: 'Contrato', desc: 'Descripción del puesto', req: 'Requisitos', offer: 'Ofrecemos', housing: 'Alojamiento', contact: 'Si te interesa la oferta, contacta con:', form: 'Formulario de solicitud:', h: 'hora', month: 'mes', kg: 'kg' },
+    pt: { loc: 'Local de trabalho', pay: 'Salário', hours: 'Horário', contract: 'Contrato', desc: 'Descrição da função', req: 'Requisitos', offer: 'Oferecemos', housing: 'Alojamento', contact: 'Se estiver interessado na oferta, contacte:', form: 'Formulário de candidatura:', h: 'hora', month: 'mês', kg: 'kg' },
+    ro: { loc: 'Locul de muncă', pay: 'Salariu', hours: 'Program', contract: 'Contract', desc: 'Descrierea postului', req: 'Cerințe', offer: 'Oferim', housing: 'Cazare', contact: 'Dacă oferta vă interesează, contactați:', form: 'Formular de aplicare:', h: 'oră', month: 'lună', kg: 'kg' },
+  };
+  const CT = { uop: 'Umowa o pracę', zlecenie: 'Umowa zlecenie', temp: 'Praca tymczasowa', seasonal: 'Praca sezonowa', b2b: 'B2B', other: '' };
+  function adPay(x, a) {
+    if (x.salary_from == null && x.salary_to == null) return '';
+    const n = v => Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 2 });
+    return (x.salary_from != null ? n(x.salary_from) : '') + (x.salary_to != null && Number(x.salary_to) !== Number(x.salary_from) ? '–' + n(x.salary_to) : '') + ' ' + (x.currency || 'PLN') + ' / ' + a[x.salary_unit || 'h'];
+  }
+  function adText(x, lang, contact, link) {
+    const a = AD[lang] || AD.pl, tr = (x.i18n || {})[lang] || {};
+    const pick = k => (lang !== 'pl' && tr[k]) || x[k] || '';
+    const L = [pick('title').toUpperCase(), ''];
+    if (x.location) L.push('📍 ' + a.loc + ': ' + x.location);
+    if (adPay(x, a)) L.push('💰 ' + a.pay + ': ' + adPay(x, a));
+    if (x.work_hours) L.push('🕒 ' + a.hours + ': ' + x.work_hours);
+    if (CT[x.contract_type]) L.push('📄 ' + a.contract + ': ' + CT[x.contract_type]);
+    [['description', a.desc], ['requirements', a.req], ['offer', a.offer]].forEach(([k, h]) => { if (pick(k)) L.push('', h + ':', pick(k)); });
+    if (x.housing && lang === 'pl') L.push('', a.housing + ':', x.housing);
+    if (link) L.push('', '📝 ' + a.form + ' ' + link);
+    if (contact) L.push('', '📞 ' + a.contact, contact);
+    return L.join('\n');
+  }
+  function myContact() {
+    const { ST } = U(); const me = ST.me || {}; const pm = ST.partnerMe || {};
+    const firm = pm.partner ? pm.partner.name : 'Alimat Group';
+    return [me.full_name ? String(me.full_name).replace(/\s*\[test\d+\]/, '') : '', firm].filter(Boolean).join(' · ') + '\n' + [me.phone ? me.phone + ' (WhatsApp)' : '', me.email].filter(Boolean).join(' · ');
+  }
+  async function copyText(txt) { const { t, toast } = U(); try { await navigator.clipboard.writeText(txt); toast(t('copied'), 'good'); } catch (e) { toast(t('rc_copy_manual')); } }
+
+  function vacancyView(x, opts) {
+    const { t, esc, openSheet, closeSheet, ST, fDate } = U();
+    opts = opts || {};
+    const has = l => l === 'pl' || ((x.i18n || {})[l] && Object.keys(x.i18n[l]).length);
+    let lang = has(ST.lang) ? ST.lang : 'pl';
+    const draw = el => {
+      const a = AD[lang] || AD.pl, tr = (x.i18n || {})[lang] || {};
+      const pick = k => (lang !== 'pl' && tr[k]) || x[k] || '';
+      const sec = (h, k) => pick(k) ? `<h3>${esc(h)}</h3><p class="pre">${esc(pick(k))}</p>` : '';
+      el.querySelector('.vv').innerHTML = `<div class="seg wrap small">${VL.filter(has).map(l => `<button class="${l === lang ? 'on' : ''}" data-l="${l}">${l.toUpperCase()}</button>`).join('')}</div>
+        <h2 class="vv-title">${esc(pick('title'))}</h2>
+        <div class="vv-facts">${x.location ? `<span>📍 ${esc(x.location)}</span>` : ''}${adPay(x, a) ? `<span>💰 ${esc(adPay(x, a))}</span>` : ''}${x.work_hours ? `<span>🕒 ${esc(x.work_hours)}</span>` : ''}${CT[x.contract_type] ? `<span>📄 ${esc(CT[x.contract_type])}</span>` : ''}${x.start_date ? `<span>📅 ${esc(fDate(x.start_date))}</span>` : ''}</div>
+        ${opts.staff ? `<p class="muted small">${esc([x.client || x.project, x.owner ? t('rc_owner') + ': ' + x.owner : null, t('pt_need_line', { need: x.needed, filled: x.filled, open: x.open })].filter(Boolean).join(' · '))}</p>` : `<p class="muted small">${t('pt_open_now', { n: x.open })}</p>`}
+        ${sec(a.desc, 'description')}${sec(a.req, 'requirements')}${sec(a.offer, 'offer')}
+        ${x.housing ? `<h3>${esc(a.housing)}</h3><p class="pre">${esc(x.housing)}</p>` : ''}${opts.staff && x.conditions ? `<h3>${t('pt_conditions')}</h3><p class="pre">${esc(x.conditions)}</p>` : ''}
+        <div class="card calm small"><b>${esc(a.contact)}</b><p class="pre">${esc(myContact())}</p></div>`;
+      el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lang = b.dataset.l; draw(el); });
+    };
+    openSheet(`<div class="vv"></div>
+      <div class="actions wrap sticky"><button class="btn primary" id="vcopy">${t('rc_copy_ad')}</button>${x.active ? `<button class="btn" id="vshare">${t('rc_copy_with_form')}</button>` : ''}
+        ${opts.editor ? `<button class="btn ghost" id="vedit">${t('edit')}</button>` : ''}${opts.extra || ''}</div>`, el => {
+      draw(el);
+      f(el, 'vcopy').onclick = () => copyText(adText(x, lang, myContact()));
+      const sh = f(el, 'vshare'); if (sh) sh.onclick = async () => {
+        let code; try { code = await ST.api.refLink(x.id); } catch (e) { return U().toast(t('err_' + String(e.code || 'error').toLowerCase()), 'bad'); }
+        const url = location.origin + location.pathname + '?apply=' + code + '&lang=' + lang;
+        const txt = adText(x, lang, myContact(), url);
+        if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) navigator.share({ text: txt }).catch(() => copyText(txt)); else copyText(txt);
+      };
+      const ed = f(el, 'vedit'); if (ed) ed.onclick = () => { closeSheet(); P().vacancyForm(x); };
+      if (opts.bind) opts.bind(el);
+    });
+  }
+
   // ---------- link polecający ----------
   async function refSheet(vac) {
     const { t, esc, openSheet, toast, ST } = U();
@@ -161,10 +234,11 @@
   async function renderRecruit(v) {
     const { ST, t, esc, header, guard, render, icon, fDate } = U();
     const S = st(), me = ST.recruitMe || {};
-    const segs = ['vacancies', 'candidates', me.head && 'access'].filter(Boolean);
+    const segs = ['vacancies', 'apps', 'candidates', me.head && 'access'].filter(Boolean);
+    const appsN = await ST.api.applicationsCount().catch(() => 0);
     if (!segs.includes(S.seg)) S.seg = 'vacancies';
     v.innerHTML = `${header(t('menu_recruit'), t('menu_recruit_sub'))}
-      <div class="seg wrap">${segs.map(s => `<button class="${S.seg === s ? 'on' : ''}" data-seg="${s}">${t('rc_seg_' + s)}</button>`).join('')}</div><div id="rv"><div class="loading"></div></div>`;
+      <div class="seg wrap">${segs.map(s => `<button class="${S.seg === s ? 'on' : ''}" data-seg="${s}">${t('rc_seg_' + s)}${s === 'apps' && appsN ? ` <span class="badge">${appsN}</span>` : ''}</button>`).join('')}</div><div id="rv"><div class="loading"></div></div>`;
     v.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { S.seg = b.dataset.seg; render(); });
     const rv = f(v, 'rv');
     if (S.seg === 'vacancies') {
@@ -174,13 +248,13 @@
       rv.innerHTML = `<div class="scopebar"><input type="search" id="vq" placeholder="${t('search')}" value="${esc(S.vq || '')}" aria-label="${t('search')}">
           <label class="check"><input type="checkbox" id="vall" ${S.vall ? 'checked' : ''}> ${t('rc_show_closed')}</label></div>
         ${me.editor ? `<div class="actions wrap"><button class="btn primary" id="nv">+ ${t('pt_add_vacancy')}</button><button class="btn" id="vimp">${icon('upload')}${t('rc_imp')}</button></div>` : `<p class="muted small">${t('rc_vac_readonly')}</p>`}
-        <div class="vac-grid">${shown.map(x => `<div class="card vac-card ${x.active ? '' : 'off'}">
+        <div class="vac-grid">${shown.map(x => `<div class="card vac-card ${x.active ? '' : 'off'}" data-vv="${x.id}" role="button" tabindex="0">
           <div class="row-between"><b class="grow">${esc(x.title)} <small class="muted">#${x.ref_no || ''}</small></b>${x.active ? '' : P().pill('inactive', 'pt_v_')}</div>
           <small class="muted">${esc([x.client || x.project, x.location, x.owner].filter(Boolean).join(' · '))}</small>
           ${salary(x) ? `<small>${esc(salary(x))}</small>` : ''}
           <div class="vac-stats"><span><b>${x.cand_new || 0}</b><small>${t('rc_new')}</small></span><span><b>${x.cand_process || 0}</b><small>${t('rc_in_process')}</small></span>
             <span class="${x.cand_review ? 'warn' : ''}"><b>${x.cand_review || 0}</b><small>${t('rc_to_review')}</small></span><span><b>${x.filled}</b><small>${t('pt_filled')}</small></span><span><b>${x.needed}</b><small>${t('rc_places')}</small></span><span><b>${x.open}</b><small>${t('rc_missing')}</small></span></div>
-          <div class="actions wrap"><button class="btn small" data-vo="${x.id}">${me.editor ? icon('edit') + t('edit') : t('rc_details')}</button>
+          <div class="actions wrap"><button class="btn small" data-vo="${x.id}">${t('rc_details')}</button>${me.editor ? `<button class="btn small ghost" data-ve="${x.id}">${icon('edit')}${t('edit')}</button>` : ''}
             <button class="btn small" data-vc="${x.id}">${t('rc_candidates')}</button><button class="btn small" data-va="${x.id}">+ ${t('pt_candidate')}</button>
             ${x.active ? `<button class="btn small ghost" data-vr="${x.id}">${icon('key')}${t('rc_ref_short')}</button>` : ''}</div></div>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`}</div>
         <div class="actions wrap"><button class="btn ghost" id="vexp">${icon('sheet')}${t('menu_export')}</button></div>`;
@@ -189,7 +263,10 @@
       if (f(rv, 'nv')) f(rv, 'nv').onclick = () => P().vacancyForm(null);
       if (f(rv, 'vimp')) f(rv, 'vimp').onclick = importHrappka;
       const by = id => list.find(x => x.id === id);
-      rv.querySelectorAll('[data-vo]').forEach(b => b.onclick = () => P().vacancyForm(by(b.dataset.vo)));
+      const view = id => vacancyView(by(id), { staff: true, editor: me.editor });
+      rv.querySelectorAll('[data-vv]').forEach(c => { c.onclick = e => { if (!e.target.closest('button')) view(c.dataset.vv); }; c.onkeydown = e => { if (e.key === 'Enter') view(c.dataset.vv); }; });
+      rv.querySelectorAll('[data-vo]').forEach(b => b.onclick = () => view(b.dataset.vo));
+      rv.querySelectorAll('[data-ve]').forEach(b => b.onclick = () => P().vacancyForm(by(b.dataset.ve)));
       rv.querySelectorAll('[data-vc]').forEach(b => b.onclick = () => { S.seg = 'candidates'; S.vac = b.dataset.vc; render(); });
       rv.querySelectorAll('[data-va]').forEach(b => b.onclick = async () => { const partners = await ST.api.partnerList().catch(() => []); P().candidateForm(null, { vacancies: list, partners, vacancy: b.dataset.va }); });
       rv.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => refSheet(by(b.dataset.vr)));
@@ -197,6 +274,16 @@
         ['owner', t('rc_owner')], [x => x.contract_type ? t('rc_ct_' + x.contract_type) : '', t('rc_contract')], [x => salary(x), t('rc_salary')], ['work_hours', t('rc_work_hours')], ['start_date', t('pt_start')], ['end_date', t('pt_end')],
         ['needed', t('pt_needed')], ['filled', t('pt_filled')], ['open', t('pt_open')], ['cand_new', t('rc_new')], ['cand_process', t('rc_in_process')], ['cand_review', t('rc_to_review')], [x => x.active ? '1' : '0', t('pt_active')],
         ['description', t('pt_description')], ['requirements', t('rc_requirements')], ['offer', t('rc_offer')]]);
+    } else if (S.seg === 'apps') {
+      const [list, vacs, partners] = await Promise.all([guard(() => ST.api.candidateList(null, S.arch ? 'archived' : 'applied')), guard(() => ST.api.vacancyList()), ST.api.partnerList().catch(() => [])]);
+      rv.innerHTML = `<p class="muted small">${t('rc_apps_hint')}</p>
+        <div class="actions wrap"><button class="btn ${S.arch ? '' : 'primary'}" id="ap1">${t('rc_apps_new')}</button><button class="btn ${S.arch ? 'primary' : ''}" id="ap2">${t('rc_apps_archive')}</button></div>
+        ${P().candRows(list || [], true)}
+        <div class="actions wrap"><button class="btn ghost" id="aexp">${icon('sheet')}${t('menu_export')}</button></div>`;
+      f(rv, 'ap1').onclick = () => { S.arch = false; render(); };
+      f(rv, 'ap2').onclick = () => { S.arch = true; render(); };
+      rv.querySelectorAll('[data-c]').forEach(b => b.onclick = () => P().candidateSheet((list || []).find(c => c.id === b.dataset.c), { staff: true, vacancies: vacs || [], partners: partners || [] }));
+      f(rv, 'aexp').onclick = () => AL.exportObjects(S.arch ? 'zgloszenia-archiwum' : 'zgloszenia', list || [], [...P().candCols(t), ['email', t('email')], ['ref', t('rc_ref_short')], ['decide_note', t('reason')]]);
     } else if (S.seg === 'candidates') {
       const [list, vacs, partners] = await Promise.all([guard(() => ST.api.candidateList(null, S.review ? 'review' : (S.status || null))), guard(() => ST.api.vacancyList()), ST.api.partnerList().catch(() => [])]);
       const q = (S.q || '').toLowerCase();
@@ -239,6 +326,7 @@
     const { t, esc } = U();
     const ST = U().ST;
     const root = document.getElementById('apply-root') || document.querySelector('main') || document.body;
+    try { const l = new URL(location.href).searchParams.get('lang'); if (l && APPLY_LANGS.some(x => x[0] === l)) ST.lang = l; } catch (e) { /* */ }
     let info = null;
     try { info = await api.applyInfo(code); } catch (e) { info = null; }
     const draw = () => {
@@ -257,7 +345,7 @@
           <div class="two"><div><label for="a3">${t('pt_phone')} *</label><input id="a3" type="tel" required maxlength="30" autocomplete="tel" placeholder="+48…"></div><div><label for="a4">${t('email')}</label><input id="a4" type="email" maxlength="120" autocomplete="email"></div></div>
           <div class="two"><div><label for="a5">${t('pt_birth')}</label><input id="a5" type="date"></div><div><label for="a6">${t('pt_nationality')}</label><input id="a6" maxlength="60"></div></div>
           <div class="two"><div><label for="a7">${t('rc_q_residence')}</label><input id="a7" maxlength="100"></div><div><label for="a8">${t('rc_q_planned_arrival')}</label><input id="a8" type="date"></div></div>
-          <label for="a9">${t('rc_q_languages')}</label><input id="a9" maxlength="200">
+          <div class="two"><div><label for="a9">${t('rc_q_languages')}</label><input id="a9" maxlength="200"></div><div><label for="a11">WhatsApp / Telegram / Viber</label><input id="a11" maxlength="60"></div></div>
           <label for="a10">${t('ap_message')}</label><textarea id="a10" rows="3" maxlength="1000"></textarea>
           <label class="check"><input type="checkbox" id="ac" required> <span>${t('ap_consent')}</span></label>
           <button class="btn primary wide">${t('ap_send')}</button></form></div>`;
@@ -267,7 +355,7 @@
         const b = e.target.querySelector('button'); b.disabled = true;
         try {
           await api.applyPublic(code, { first_name: val(root, 'a1'), last_name: val(root, 'a2'), phone: val(root, 'a3'), email: val(root, 'a4'), birth_date: val(root, 'a5'), nationality: val(root, 'a6'),
-            residence: val(root, 'a7'), planned_arrival: val(root, 'a8'), languages: val(root, 'a9'), message: val(root, 'a10'), consent: f(root, 'ac').checked, lang: ST.lang });
+            residence: val(root, 'a7'), planned_arrival: val(root, 'a8'), languages: val(root, 'a9'), message: val(root, 'a10'), whatsapp: val(root, 'a11'), consent: f(root, 'ac').checked, lang: ST.lang });
           root.innerHTML = `<div class="apply"><div class="card"><h2>${t('ap_thanks')}</h2><p>${t('ap_thanks_text')}</p></div></div>`;
         } catch (x) { b.disabled = false; U().toast(t(x && x.code === 'TOO_MANY' ? 'err_too_many' : 'ap_error'), 'bad'); }
       };
@@ -275,6 +363,6 @@
     draw();
   }
 
-  AL.rc = { refSheet, renderApply };
+  AL.rc = { refSheet, renderApply, vacancyView };
   AL.screens = Object.assign(AL.screens || {}, { recruit: renderRecruit });
 })();

@@ -11,7 +11,7 @@
   const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const money = (v, c) => (v == null ? '—' : Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (c === 'PLN' ? 'zł' : c || ''));
   const st = () => { const S = U().ST; if (!S.pt) S.pt = { seg: 'partners', partner: null, cStatus: '', cPartner: '', pseg: 'vacancies' }; return S.pt; };
-  const cls = s => ({ new: 'info', review: 'warn', contacted: 'info', checked: 'info', arriving: 'warn', arrived: 'good', inactive: 'ghost', no_hire: 'bad', accepted: 'info', awaiting: 'warn', working: 'good', dismissed: 'ghost', resigned: 'ghost', rejected: 'bad', duplicate: 'bad',
+  const cls = s => ({ applied: 'warn', archived: 'ghost', new: 'info', review: 'warn', contacted: 'info', checked: 'info', arriving: 'warn', arrived: 'good', inactive: 'ghost', no_hire: 'bad', accepted: 'info', awaiting: 'warn', working: 'good', dismissed: 'ghost', resigned: 'ghost', rejected: 'bad', duplicate: 'bad',
     due: 'warn', paid: 'info', confirmed: 'good', sent: 'info', disputed: 'bad' }[s] || 'ghost');
   const pill = (s, prefix) => `<span class="pill ${cls(s)}">${U().esc(U().t((prefix || 'pt_st_') + s))}</span>`;
   const f = (el, id) => el.querySelector('#' + id);
@@ -98,6 +98,7 @@
         else { p.vacancy_id = val(el, 'cv'); if (f(el, 'cp')) p.partner_id = val(el, 'cp'); r = await guard(() => ST.api.candidateAdd(p)); }
         if (!r) return;
         closeSheet();
+        if (c && opts.afterSave) { const fresh = (await ST.api.candidateList(null, null).catch(() => [])).find(x => x.id === c.id); if (fresh) { toast(t('saved'), 'good'); return candidateSheet(fresh, opts); } }
         if (r.duplicate) toast(t('pt_dup_found'), 'bad'); else if (r.review) toast(t('rc_review_created'), ''); else toast(t('saved'), 'good');
         render();
       };
@@ -111,6 +112,10 @@
     openSheet(`<h2>${esc(c.first_name + ' ' + c.last_name)}</h2>
       <p>${pill(c.status)}${c.partner ? ` <span class="muted small">${esc(c.partner)}</span>` : ` <span class="muted small">${t('pt_own')}</span>`}</p>
       ${c.duplicate_note ? `<p class="note bad">${esc(t('pt_dup_note'))}</p>` : ''}
+      ${c.status === 'applied' ? `<div class="card warn"><b>${t('rc_app_title')}</b><p class="small">${t('rc_app_text')}</p>
+        ${c.dup_reason ? `<p class="small bad">${t('rc_review_why_' + c.dup_reason)}${c.dup_name ? ': <b>' + esc(c.dup_name) + '</b>' : ''}</p>` : ''}
+        ${c.can_decide ? `<div class="actions wrap"><button class="btn good" id="apok">${t('rc_app_accept')}</button><button class="btn" id="aped">${t('rc_app_edit')}</button><button class="btn danger" id="apno">${t('rc_app_reject')}</button></div>` : `<p class="muted small">${t('rc_app_wait')}</p>`}</div>` : ''}
+      ${c.status === 'archived' ? `<div class="card calm"><b>${t('rc_app_archived')}</b>${c.decide_note ? `<p class="small">${esc(c.decide_note)}</p>` : ''}${c.can_decide ? `<button class="btn small" id="aprs">${t('rc_app_restore')}</button>` : ''}</div>` : ''}
       ${c.review === 'pending' ? `<div class="card warn"><b>${t('rc_review_title')}</b><p class="small">${t('rc_review_why_' + (c.dup_reason || 'phone'))}${c.dup_name ? ': <b>' + esc(c.dup_name) + '</b>' : ''}</p>
         ${opts.staff && !opts.partnerSide ? `<div class="actions wrap"><button class="btn good" id="rvok">${t('rc_review_ok')}</button><button class="btn danger" id="rvno">${t('rc_review_no')}</button></div>` : `<p class="muted small">${t('rc_review_wait')}</p>`}</div>` : ''}
       ${c.review && c.review !== 'pending' && opts.staff ? `<p class="muted small">${t('rc_reviewed_' + c.review)}${c.reviewed_by ? ' · ' + esc(c.reviewed_by) : ''}</p>` : ''}
@@ -126,17 +131,23 @@
         ${opts.staff ? `<dt>${t('pt_account')}</dt><dd>${esc(c.profile || t('pt_no_account'))}</dd>${c.note ? `<dt>${t('pt_note_internal')}</dt><dd class="pre">${esc(c.note)}</dd>` : ''}` : ''}
       </dl>
       <h3>${t('pt_history')}</h3><div class="list">${hist.map(h => `<div class="row"><span class="grow"><b>${esc(t('pt_st_' + h.status))}</b><small>${esc(fDate(h.at))}${h.project ? ' · ' + esc(h.project) : ''}${h.by ? ' · ' + esc(h.by) : ''}${h.note ? ' · ' + esc(h.note) : ''}</small></span></div>`).join('') || `<p class="muted small">—</p>`}</div>
-      ${opts.staff && c.status !== 'duplicate' && c.review !== 'pending' ? `<h3>${t('pt_change_status')}</h3><form class="form" id="sf">
+      ${opts.staff && !['duplicate', 'applied', 'archived'].includes(c.status) && c.review !== 'pending' ? `<h3>${t('pt_change_status')}</h3><form class="form" id="sf">
         <div class="two"><div><label for="ss">${t('status')}</label><select id="ss">${STATUSES.map(s => `<option value="${s}" ${s === c.status ? 'selected' : ''}>${esc(t('pt_st_' + s))}</option>`).join('')}</select></div>
           <div><label for="sd">${t('date')}</label><input id="sd" type="date" value="${today()}"></div></div>
         <label for="sp">${t('project')}</label><select id="sp"><option value="">—</option>${projs.map(p => `<option value="${p.id}" ${p.id === c.project_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
         <label for="sn">${t('note')}</label><input id="sn" maxlength="300">
         <button class="btn primary">${t('save')}</button></form>
         <div class="actions wrap"><button class="btn" id="lk">${t('pt_link_account')}</button></div>` : ''}
-      <div class="actions wrap">${(opts.staff || (opts.partnerSide && ['new', 'review'].includes(c.status))) ? `<button class="btn" id="ed">${t('edit')}</button>` : ''}</div>`, el => {
+      <div class="actions wrap">${((opts.staff && c.status !== 'applied') || (opts.partnerSide && ['new', 'review'].includes(c.status))) ? `<button class="btn" id="ed">${t('edit')}</button>` : ''}</div>`, el => {
       const ed = f(el, 'ed'); if (ed) ed.onclick = () => { closeSheet(); candidateForm(c, opts); };
       const rv = ok => async () => { const n = ok ? '' : (prompt(t('rc_review_note')) || ''); const r = await guard(async () => { await ST.api.candidateReview(c.id, ok, n); return true; }); if (r) { closeSheet(); toast(t('saved'), 'good'); render(); } };
       if (f(el, 'rvok')) f(el, 'rvok').onclick = rv(true);
+      const dec = (a, needNote) => async () => { let n = ''; if (needNote) { n = prompt(t('rc_app_reason')); if (n == null) return; }
+        const r = await guard(async () => { await ST.api.applicationDecide(c.id, a, n); return true; }); if (r) { closeSheet(); toast(t('saved'), 'good'); render(); } };
+      if (f(el, 'apok')) f(el, 'apok').onclick = dec('accept');
+      if (f(el, 'apno')) f(el, 'apno').onclick = dec('reject', true);
+      if (f(el, 'aprs')) f(el, 'aprs').onclick = dec('restore');
+      if (f(el, 'aped')) f(el, 'aped').onclick = () => { closeSheet(); candidateForm(c, Object.assign({}, opts, { afterSave: () => candidateSheet(Object.assign({}, c), opts) })); };
       if (f(el, 'rvno')) f(el, 'rvno').onclick = rv(false);
       const sf = f(el, 'sf'); if (sf) sf.onsubmit = async e => {
         e.preventDefault();
@@ -242,12 +253,12 @@
           <small>${t('pt_need_line', { need: x.needed, filled: x.filled, open: x.open })} · ${t('pt_pledged_n', { n: x.pledged_total || 0 })}</small></span>${x.active ? '' : pill('inactive', 'pt_v_')}</button>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`}</div>
         <div class="actions wrap"><button class="btn ghost" id="vexp">${icon('sheet')}${t('menu_export')}</button></div>`;
       if (f(pv, 'nv')) f(pv, 'nv').onclick = () => vacancyForm(null);
-      pv.querySelectorAll('[data-v]').forEach(b => b.onclick = () => vacancyForm(list.find(x => x.id === b.dataset.v)));
+      pv.querySelectorAll('[data-v]').forEach(b => b.onclick = () => AL.rc ? AL.rc.vacancyView(list.find(x => x.id === b.dataset.v), { staff: true, editor: ST.recruitMe && ST.recruitMe.editor }) : vacancyForm(list.find(x => x.id === b.dataset.v)));
       f(pv, 'vexp').onclick = () => exp('wakaty', list, [['title', t('pt_title')], ['project', t('project')], ['location', t('pt_location')], ['start_date', t('pt_start')], ['needed', t('pt_needed')], ['filled', t('pt_filled')], ['open', t('pt_open')], ['pledged_total', t('pt_pledged')], [x => x.active ? '1' : '0', t('pt_active')]]);
     } else if (S.seg === 'candidates') {
       const [list, partners, vacs] = await Promise.all([guard(() => ST.api.candidateList(S.cPartner || null, S.cStatus || null)), guard(() => ST.api.partnerList()), guard(() => ST.api.vacancyList())]);
       pv.innerHTML = `<div class="scopebar"><select id="fp" aria-label="${t('pt_partner')}"><option value="">${t('pt_all_partners')}</option>${(partners || []).map(p => `<option value="${p.id}" ${S.cPartner === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-        <select id="fs" aria-label="${t('status')}"><option value="">${t('pt_all_statuses')}</option>${['review', ...STATUSES, 'duplicate'].map(s => `<option value="${s}" ${S.cStatus === s ? 'selected' : ''}>${esc(t('pt_st_' + s))}</option>`).join('')}</select></div>
+        <select id="fs" aria-label="${t('status')}"><option value="">${t('pt_all_statuses')}</option>${['applied', 'review', ...STATUSES, 'archived', 'duplicate'].map(s => `<option value="${s}" ${S.cStatus === s ? 'selected' : ''}>${esc(t('pt_st_' + s))}</option>`).join('')}</select></div>
         <button class="btn primary" id="nc">+ ${t('pt_cand_add')}</button>${candRows(list || [], true)}
         <div class="actions wrap"><button class="btn ghost" id="cexp">${icon('sheet')}${t('menu_export')}</button></div>`;
       f(pv, 'fp').onchange = e => { S.cPartner = e.target.value; render(); };
@@ -414,7 +425,7 @@
           <form class="form pledge" data-vac="${x.id}"><p class="small"><b>${t('pt_my_pledge')}</b> · ${t('pt_my_delivered', { n: x.my_delivered || 0 })}</p>
             <div class="two"><div><label for="p30_${x.id}">${t('pt_p30')}</label><input id="p30_${x.id}" type="number" min="0" max="10000" value="${x.my_30d == null ? '' : x.my_30d}"></div>
               <div><label for="pl_${x.id}">${t('pt_plater')}</label><input id="pl_${x.id}" type="number" min="0" max="10000" value="${x.my_later == null ? '' : x.my_later}"></div></div>
-            <div class="actions wrap"><button class="btn primary small">${t('pt_save_pledge')}</button><button type="button" class="btn small" data-addc="${x.id}">+ ${t('pt_cand_add')}</button><button type="button" class="btn small ghost" data-ref="${x.id}">${t('rc_ref_short')}</button></div></form></div>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`;
+            <div class="actions wrap"><button class="btn primary small">${t('pt_save_pledge')}</button><button type="button" class="btn small" data-addc="${x.id}">+ ${t('pt_cand_add')}</button><button type="button" class="btn small ghost" data-ref="${x.id}">${t('rc_ref_short')}</button><button type="button" class="btn small" data-vview="${x.id}">${t('rc_view_copy')}</button></div></form></div>`).join('') || `<p class="muted">${t('pt_no_vacancies')}</p>`;
       pv.querySelectorAll('form.pledge').forEach(fm => fm.onsubmit = async e => {
         e.preventDefault(); const id = fm.dataset.vac;
         const a = f(fm, 'p30_' + id).value, b = f(fm, 'pl_' + id).value;
@@ -422,10 +433,12 @@
         if (ok) { U().toast(t('saved'), 'good'); render(); }
       });
       pv.querySelectorAll('[data-addc]').forEach(b => b.onclick = () => candidateForm(null, { partnerSide: true, vacancies: list, vacancy: b.dataset.addc }));
+      pv.querySelectorAll('[data-vview]').forEach(b => b.onclick = () => AL.rc && AL.rc.vacancyView(list.find(x => x.id === b.dataset.vview), {}));
       pv.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => AL.rc && AL.rc.refSheet(list.find(x => x.id === b.dataset.ref)));
     } else if (S.pseg === 'candidates') {
       const [list, vacs] = await Promise.all([guard(() => ST.api.candidateList(null, null)), guard(() => ST.api.vacancyList())]);
-      pv.innerHTML = `<button class="btn primary" id="nc">+ ${t('pt_cand_add')}</button>${candRows(list || [], false)}
+      const apps = (list || []).filter(c => c.status === 'applied');
+      pv.innerHTML = `${apps.length ? `<div class="card warn"><b>${t('rc_apps_waiting', { n: apps.length })}</b></div>` : ''}<button class="btn primary" id="nc">+ ${t('pt_cand_add')}</button>${candRows([...apps, ...(list || []).filter(c => c.status !== 'applied')], false)}
         <div class="actions wrap"><button class="btn ghost" id="cexp">${icon('sheet')}${t('menu_export')}</button></div>`;
       f(pv, 'nc').onclick = () => candidateForm(null, { partnerSide: true, vacancies: vacs || [] });
       pv.querySelectorAll('[data-c]').forEach(b => b.onclick = () => candidateSheet((list || []).find(c => c.id === b.dataset.c), { partnerSide: true, vacancies: vacs || [] }));

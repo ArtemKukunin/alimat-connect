@@ -399,6 +399,7 @@
     async candidateCheck(p) { return { hard: p.doc_no === 'AA123' ? [{ id: 'x', first_name: 'Ivan', last_name: 'Melnyk', birth_date: '1990-01-01', status: 'working', why: 'doc' }] : [], soft: p.phone ? [{ id: 'y', first_name: 'Olha', last_name: 'Melnyk', status: 'new', why: 'phone' }] : [], staff: [] }; },
     async applyInfo() { return { title: 'Pracownik produkcji', location: 'Kutno', salary_from: 31, currency: 'PLN', salary_unit: 'h', description: 'Opis', requirements: 'Wymagania', offer: 'Oferta', i18n: { uk: { title: 'Працівник виробництва' } } }; },
     async applyPublic() { return { ok: true }; },
+    async applicationDecide() {}, async applicationsCount() { return 2; },
     async partnerMe() { return { staff: false, fin: false, admin: false }; },
     async partnerList() { return []; }, async vacancyList() { return []; }, async candidateList() { return []; },
     async vacancyStats() { return { vacancies: [], partners: [] }; }, async partnerFinance() { return { accruals: [], payments: [] }; },

@@ -346,6 +346,8 @@
     async candidateCheck(p) { return rpc('candidate_check', { p }); },
     async candidateReview(id, ok, note) { return rpc('candidate_review', { p_id: id, p_approve: !!ok, p_note: note || null }); },
     async refLink(vid) { return rpc('ref_link_get', { p_vacancy: vid }); },
+    async applicationDecide(id, action, note) { return rpc('application_decide', { p_id: id, p_action: action, p_note: note || null }); },
+    async applicationsCount() { return rpc('applications_count'); },
     async applyInfo(code) { return rpc('apply_info', { p_code: code }); },
     async applyPublic(code, p) { return rpc('apply_public', { p_code: code, p }); },
     // ----- partnerzy (pośrednicy) -----
