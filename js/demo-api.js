@@ -397,7 +397,7 @@
     async recruitPerms() { return [{ id: 'u-kasia', name: 'Kasia Nowak', role: 'hr', edit: true, head: false }]; },
     async recruitPermSet() {}, async candidateReview() {}, async refLink() { return 'a1b2c3d4e5f6'; },
     async candidateCheck(p) { return { hard: p.doc_no === 'AA123' ? [{ id: 'x', first_name: 'Ivan', last_name: 'Melnyk', birth_date: '1990-01-01', status: 'working', why: 'doc' }] : [], soft: p.phone ? [{ id: 'y', first_name: 'Olha', last_name: 'Melnyk', status: 'new', why: 'phone' }] : [], staff: [] }; },
-    async applyInfo() { return { title: 'Pracownik produkcji', location: 'Kutno', salary_from: 31, currency: 'PLN', salary_unit: 'h', description: 'Opis', requirements: 'Wymagania', offer: 'Oferta', i18n: { uk: { title: 'Працівник виробництва' } } }; },
+    async applyInfo() { return { title: 'Pracownik w szklarni – zbiór pomidorów', location: 'Kozienice', salary_from: 24, currency: 'PLN', salary_unit: 'h', work_hours: '06:00–16:00', description: '• zbiór pomidorów w szklarni\n• sortowanie i pakowanie owoców', requirements: '• chęć do pracy fizycznej\n• gotowość do pracy od zaraz', offer: '• darmowe zakwaterowanie\n• bezpłatny obiad i odzież robocza\n• bezpłatny dojazd do pracy', housing: 'Hostel pracowniczy, 4 osoby w pokoju', i18n: { uk: { title: 'Працівник теплиці – збір помідорів' } } }; },
     async applyPublic() { return { ok: true }; },
     async applicationDecide() {}, async applicationsCount() { return 2; },
     async partnerMe() { return { staff: false, fin: false, admin: false }; },

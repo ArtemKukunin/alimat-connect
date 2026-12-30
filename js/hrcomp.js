@@ -168,7 +168,7 @@
     const S = st();
     const d = await guard(() => ST.api.compList(S.p)); if (!d) { box.innerHTML = ''; return; }
     const ownCodes = new Set(d.project.map(c => c.code));
-    const row = (c, tpl) => `<div class="row ${c.active ? '' : 'off'}"><span class="grow"><b>${esc(c.name)}</b>
+    const row = (c, tpl) => `<div class="row rowwrap ${c.active ? '' : 'off'}"><span class="grow"><b>${esc(c.name)}</b>
         <small>${t('hc_op_' + c.op)} · ${t('hc_in_' + c.input)}${c.uses_rate ? ' · ' + t('hc_uses_rate_short') : ''} · ${KINDS.map(k => `${t('hc_k_' + k)} ${num((c.pct || {})[k])}%`).join(', ')}${c.visible_to_worker ? '' : ' · ' + t('hc_hidden')}${c.active ? '' : ' · ' + t('hc_inactive')}${tpl && ownCodes.has(c.code) ? ' · ' + t('hc_overridden') : ''}</small></span>
         ${d.can_edit ? `<button class="btn small" data-ed="${c.id}">${icon('edit')}${t('edit')}</button>${tpl && S.p && !ownCodes.has(c.code) ? ` <button class="btn small ghost" data-cp="${c.id}">${t('hc_copy_to_project')}</button>` : ''}` : ''}</div>`;
     box.innerHTML = `<p class="muted small">${t('hc_cols_hint')}</p>

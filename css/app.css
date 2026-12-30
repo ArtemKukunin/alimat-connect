@@ -694,3 +694,6 @@ details.mrz textarea{width:100%}
 .vv-facts span{background:var(--bg2,#f6f6f6);border-radius:8px;padding:4px 8px;font-size:13px;overflow-wrap:anywhere}
 .vac-card{cursor:pointer}
 .seg .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#F8660D;color:#fff;font-size:11px;line-height:18px}
+.row.rowwrap{flex-wrap:wrap}
+.row.rowwrap .grow{flex:1 1 220px;min-width:0}
+.row.rowwrap .grow small{overflow-wrap:anywhere}
