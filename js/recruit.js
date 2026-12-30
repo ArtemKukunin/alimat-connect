@@ -22,6 +22,62 @@
     },
     names(s) { const [a, b] = s.split('<<'); const cl = x => (x || '').replace(/</g, ' ').trim().replace(/\s+/g, ' '); return { last: cl(a), first: cl(b) }; },
     norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9-]/g, ''); },
+    // poprawki typowych pomyłek odczytu (O/0, I/1, S/5, B/8, Z/2) według pozycji w strefie MRZ
+    toDigits(s) { return s.replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2').replace(/G/g, '6'); },
+    toLetters(s) { return s.replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B').replace(/2/g, 'Z').replace(/6/g, 'G'); },
+    fixField(s, chk) {
+      // numer dokumentu bywa literowo-cyfrowy: próbujemy zamian, aż cyfra kontrolna się zgodzi
+      if (MRZ.check(s) === chk) return s;
+      const sw = { O: '0', '0': 'O', I: '1', '1': 'I', S: '5', '5': 'S', B: '8', '8': 'B', Z: '2', '2': 'Z' };
+      const pos = [...s].map((c, i) => sw[c] ? i : -1).filter(i => i >= 0).slice(0, 8);
+      for (let m = 1; m < (1 << pos.length); m++) {
+        const a = [...s]; pos.forEach((p, k) => { if (m & (1 << k)) a[p] = sw[a[p]]; });
+        if (MRZ.check(a.join('')) === chk) return a.join('');
+      }
+      return s;
+    },
+    clean(text) {
+      const raw = String(text || '').toUpperCase().replace(/[«‹(\[{]/g, '<').replace(/[^A-Z0-9<\n]/g, '').split(/\n/).filter(l => l.length >= 25 && (l.match(/</g) || []).length >= 2);
+      if (raw.length >= 2 && raw[raw.length - 2][0] === 'P') {
+        let a = (raw[raw.length - 2] + '<'.repeat(44)).slice(0, 44), b = (raw[raw.length - 1] + '<'.repeat(44)).slice(0, 44);
+        a = 'P' + a[1] + MRZ.toLetters(a.slice(2));
+        const d = MRZ.toDigits, L = MRZ.toLetters;
+        const chkDoc = d(b[9]);
+        b = MRZ.fixField(b.slice(0, 9), chkDoc) + chkDoc + L(b.slice(10, 13)) + d(b.slice(13, 20)) + b[20].replace('0', 'O').replace('H', 'M') + d(b.slice(21, 28)) + b.slice(28, 42) + d(b.slice(42, 44));
+        return a + '\n' + b;
+      }
+      if (raw.length >= 3) {
+        const [a0, b0, c0] = raw.slice(-3).map(x => (x + '<'.repeat(30)).slice(0, 30));
+        const d = MRZ.toDigits;
+        const a = a0.slice(0, 5) + MRZ.fixField(a0.slice(5, 14), d(a0[14])) + d(a0[14]) + a0.slice(15);
+        const b = d(b0.slice(0, 7)) + b0[7] + d(b0.slice(8, 15)) + MRZ.toLetters(b0.slice(15, 18)) + b0.slice(18, 29) + d(b0[29]);
+        return a + '\n' + b + '\n' + MRZ.toLetters(c0);
+      }
+      return raw.join('\n');
+    },
+    worker: null,
+    // zdjęcie → tekst MRZ (odczyt lokalny w przeglądarce)
+    async fromPhoto(file) {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+      const W = Math.min(1800, img.naturalWidth), H = Math.round(img.naturalHeight * W / img.naturalWidth);
+      const shot = (y0, y1) => {
+        const c = document.createElement('canvas'); c.width = W; c.height = Math.round(H * (y1 - y0));
+        const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.6)'; x.drawImage(img, 0, -H * y0, W, H);
+        return new Promise(r => c.toBlob(b => b.arrayBuffer().then(ab => r(new Uint8Array(ab))), 'image/png'));
+      };
+      if (!MRZ.worker) MRZ.worker = new Worker('js/ocr-worker.js');
+      const run = png => new Promise((res, rej) => { const id = Math.random(); const h = e => { if (e.data.id !== id) return; MRZ.worker.removeEventListener('message', h); e.data.error ? rej(new Error(e.data.error)) : res(e.data.text); };
+        MRZ.worker.addEventListener('message', h); MRZ.worker.postMessage({ id, png }, [png.buffer]); });
+      let best = '';
+      for (const [a, b] of [[0.6, 1], [0.4, 1], [0, 1]]) {
+        const txt = MRZ.clean(await run(await shot(a, b)));
+        const r = MRZ.parse(txt);
+        if (r && r.ok) { URL.revokeObjectURL(img.src); return txt; }
+        if (txt.length > best.length) best = txt;
+      }
+      URL.revokeObjectURL(img.src);
+      return best;
+    },
     parse(text) {
       const lines = String(text || '').toUpperCase().replace(/[«‹]/g, '<').split(/\r?\n/).map(l => l.replace(/\s/g, '')).filter(Boolean);
       if (!lines.length) return null;

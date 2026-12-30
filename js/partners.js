@@ -47,7 +47,9 @@
         <label for="ce">${t('email')}</label><input id="ce" type="email" maxlength="120" value="${esc(c && c.email || '')}">
         <div class="two"><div><label for="cdt">${t('pt_doc_type')}</label><select id="cdt">${['passport', 'id_card', 'other'].map(d => `<option value="${d}" ${c && c.doc_type === d ? 'selected' : ''}>${t('pt_doc_' + d)}</option>`).join('')}</select></div>
           <div><label for="cdn">${t('pt_doc_no')}</label><input id="cdn" maxlength="40" value="${esc(c && c.doc_no || '')}"></div></div>
-        <details class="mrz"><summary class="small">${t('rc_mrz')}</summary><p class="muted small">${t('rc_mrz_hint')}</p><textarea id="cmrz" rows="2" maxlength="120" spellcheck="false" autocapitalize="characters" class="mono" placeholder="P&lt;UKRKOVAL&lt;&lt;IVAN&lt;&lt;&lt;&lt;…"></textarea><div id="mrzres" class="small"></div></details>
+        <details class="mrz"><summary class="small">${t('rc_mrz')}</summary>
+          <label class="btn small" for="cphoto">${t('rc_mrz_photo')}</label><input id="cphoto" type="file" accept="image/*" capture="environment" hidden>
+          <p class="muted small">${t('rc_mrz_hint')}</p><textarea id="cmrz" rows="2" maxlength="120" spellcheck="false" autocapitalize="characters" class="mono" placeholder="P&lt;UKRKOVAL&lt;&lt;IVAN&lt;&lt;&lt;&lt;…"></textarea><div id="mrzres" class="small"></div></details>
         <div id="dupbox" aria-live="polite"></div>
         <details ${c && c.data && Object.keys(c.data).length ? 'open' : ''}><summary>${t('rc_questionnaire')}</summary>
         ${QFIELDS.map(([k, ty]) => { const vv = (c && c.data && c.data[k]) || ''; return `<label for="q_${k}">${t('rc_q_' + k)}</label>` + (ty.startsWith('sel:') ? `<select id="q_${k}"><option value="">—</option>${ty.slice(4).split(',').map(o => `<option value="${o}" ${vv === o ? 'selected' : ''}>${t('rc_o_' + o)}</option>`).join('')}</select>`
@@ -65,6 +67,13 @@
       }, 500); };
       ['cfn', 'cln', 'cb', 'cdn', 'cph', 'ce'].forEach(id => f(el, id).addEventListener('change', check));
       if (c) check();
+      const ph = f(el, 'cphoto'); if (ph) ph.onchange = async () => {
+        const file = ph.files && ph.files[0]; if (!file || !AL.mrz) return;
+        const out = f(el, 'mrzres'); out.innerHTML = `<span class="muted">${t('rc_mrz_reading')}</span>`;
+        try { const txt = await AL.mrz.fromPhoto(file); f(el, 'cmrz').value = txt; f(el, 'cmrz').oninput(); if (!txt) out.innerHTML = `<span class="bad">${t('rc_mrz_none')}</span>`; }
+        catch (x) { out.innerHTML = `<span class="bad">${t('rc_mrz_none')}</span>`; }
+        ph.value = '';
+      };
       const mz = f(el, 'cmrz'); if (mz) mz.oninput = () => {
         const r = AL.mrz ? AL.mrz.parse(mz.value) : null, out = f(el, 'mrzres');
         if (!r) { out.innerHTML = ''; return; }
