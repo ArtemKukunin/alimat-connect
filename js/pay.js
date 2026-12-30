@@ -246,8 +246,8 @@
       body.querySelector('#pr-vis-on').onclick = vis(true); body.querySelector('#pr-vis-off').onclick = vis(false);
       body.querySelector('#pr-x').onclick = () => {
         const pname = (ST.struct.projects.find(p => p.id === st.p) || {}).name || '';
-        download(`${t('menu_payroll')}_${pname}_${st.m}`, [[t('full_name'), t('employee_no'), t('department'), t('group'), t('rate'), t('ts_hours'), t('ts_submitted'), t('pay_hourly'), t('piece'), t('pay_bonus'), t('pay_earned'), t('pay_fine'), t('pay_deductions'), t('pay_due'), t('pay_paid'), t('pay_remaining'), t('pay_visible')],
-          ...list.map(x => { const c = x.calc, T = c.total; return [x.name, x.employee_no, x.department, x.group, x.rate, Number(c.hours), Number(c.hours_pending), Number(T.hourly), Number(T.piece), Number(T.bonus), Number(T.earned), Number(T.fine), Number(T.deductions), Number(T.due), Number(T.paid), Number(T.remaining), x.pay_visible]; })]);
+        download(`${t('menu_payroll')}_${pname}_${st.m}`, [[t('full_name'), t('employee_no'), t('department'), t('group'), t('rate'), t('ts_hours'), t('ts_submitted'), t('pay_hourly'), t('piece'), t('pay_bonus'), t('pay_comp'), t('pay_earned'), t('pay_fine'), t('pay_deductions'), t('pay_due'), t('pay_paid'), t('pay_remaining'), t('pay_visible')],
+          ...list.map(x => { const c = x.calc, T = c.total; return [x.name, x.employee_no, x.department, x.group, x.rate, Number(c.hours), Number(c.hours_pending), Number(T.hourly), Number(T.piece), Number(T.bonus), Number(T.comp_add || 0) - Number(T.comp_sub || 0), Number(T.earned), Number(T.fine), Number(T.deductions), Number(T.due), Number(T.paid), Number(T.remaining), x.pay_visible]; })]);
       };
       body.querySelector('#pr-xh').onclick = () => exportMonthHours(st.p, st.m);
     };
@@ -263,7 +263,7 @@
     return `<div class="pay-total">
         ${line(t('pay_hours_ok'), num(s.hours) + ' h')}
         ${Number(s.hours_pending) ? line(t('pay_hours_wait'), num(s.hours_pending) + ' h', 'muted') : ''}
-        ${line(t('pay_hourly'), zl(T.hourly))}${Number(T.piece) ? line(t('piece'), zl(T.piece)) : ''}${Number(T.bonus) ? line(t('pay_bonus'), '+ ' + zl(T.bonus), 'good') : ''}
+        ${line(t('pay_hourly'), zl(T.hourly))}${Number(T.piece) ? line(t('piece'), zl(T.piece)) : ''}${Number(T.bonus) ? line(t('pay_bonus'), '+ ' + zl(T.bonus), 'good') : ''}${Number(T.comp_add) ? line(t('pay_comp'), '+ ' + zl(T.comp_add), 'good') : ''}${Number(T.comp_sub) ? line(t('pay_comp'), '− ' + zl(T.comp_sub), 'bad') : ''}
         ${line(t('pay_earned'), zl(T.earned), 'strong')}
         ${Number(T.fine) ? line(t('pay_fine'), '− ' + zl(T.fine), 'bad') : ''}${Number(T.deductions) ? line(t('pay_deductions'), '− ' + zl(T.deductions), 'bad') : ''}
         ${line(t('pay_due'), zl(T.due), 'strong')}
@@ -276,6 +276,7 @@
           <td>${esc([g.project, g.department, g.group].filter(Boolean).join(' · '))}</td><td>${num(g.hours)}</td><td>${g.rate != null ? zl(g.rate) : '<span class="bad">—</span>'}</td><td>${zl(g.amount)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted small">${t('pay_no_hours')}</p>`}
       ${s.pieces.length ? `<h3>${t('piece')}</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${t('date')}</th><th>${t('piece_calc')}</th><th>%</th><th>${t('amount')}</th></tr></thead><tbody>
         ${s.pieces.map(p => `<tr class="${p.status === 'submitted' ? 'pending' : ''}"><td>${fd(p.date)}<small>${esc(p.group || '')} · ${num(p.hours)} h</small></td><td>${num(p.kg)} kg × ${num(p.price_kg, 4)} zł ÷ ${p.people}</td><td>${num(p.pct)}%</td><td>${zl(p.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${AL.hcStatementHtml ? AL.hcStatementHtml(s) : ''}
       ${s.items.length ? `<h3>${t('pay_items')}</h3><div class="list">${s.items.map(i => `<div class="row"><span class="pill ${i.kind === 'bonus' ? 'good' : 'bad'}">${t('pay_' + i.kind)}</span><span class="grow">${esc(i.reason || '')}<small>${fd(i.date)}${i.by ? ' · ' + esc(i.by) : ''}</small></span><b>${i.kind === 'bonus' ? '+' : '−'} ${zl(i.amount)}</b>${s.can_edit ? `<button class="iconbtn" data-ci="${i.id}" aria-label="${t('cancel')}">×</button>` : ''}</div>`).join('')}</div>` : ''}
       ${s.fixed.length ? `<h3>${t('pay_fixed')}</h3><div class="list">${s.fixed.map(f => `<div class="row"><span class="pill">${t('fx_' + f.kind)}</span><span class="grow">${esc(f.hostel || f.note || '')}<small>${fd(f.from)} – ${fd(f.to)}${f.monthly != null ? ' · ' + zl(f.monthly) + ' / ' + t('per_month') : ''}${f.daily != null ? ' · ' + zl(f.daily) + ' / ' + t('per_day') : ''}${f.auto ? ' · ' + t('fx_auto') : ''}</small></span><b>− ${zl(f.amount)}</b></div>`).join('')}</div>` : ''}
       <h3>${t('pay_payouts')}</h3>${s.payouts.length ? `<div class="list">${s.payouts.map(o => `<div class="row"><span class="pill info">${t('po_' + o.kind)}</span><span class="grow">${t('pm_' + o.method)}${o.note ? ' · ' + esc(o.note) : ''}<small>${fd(o.paid_on)}${o.by ? ' · ' + esc(o.by) : ''}</small></span><b>${zl(o.amount)}</b>${s.can_edit ? `<button class="iconbtn" data-co="${o.id}" aria-label="${t('cancel')}">×</button>` : ''}</div>`).join('')}</div>` : `<p class="muted small">${t('pay_no_payouts')}</p>`}`;
@@ -352,6 +353,7 @@
       ...s.segments.map(g => [g.from + ' – ' + g.to, [g.project, g.department, g.group].filter(Boolean).join(' · '), Number(g.hours), g.rate, Number(g.amount), t('ts_' + g.status)]), [],
       ...(s.pieces.length ? [[t('date'), t('piece_kg'), t('piece_price'), t('piece_people_h'), '%', t('amount')], ...s.pieces.map(p => [p.date, Number(p.kg), Number(p.price_kg), p.people, Number(p.pct), Number(p.amount)]), []] : []),
       ...s.items.map(i => [t('pay_' + i.kind), i.date, i.reason, Number(i.amount)]),
+      ...(s.components || []).map(c => [c.name || t('hc_other'), c.from ? c.from + ' – ' + c.to : '', c.qty != null ? Number(c.qty) : '', (c.op === 'add' ? 1 : c.op === 'info' ? 0 : -1) * Number(c.amount)]),
       ...s.fixed.map(f => [t('fx_' + f.kind), f.from + ' – ' + f.to, f.hostel || f.note || '', Number(f.amount)]),
       ...s.payouts.map(o => [t('po_' + o.kind), o.paid_on, t('pm_' + o.method), Number(o.amount)]), [],
       [t('pay_hours_ok'), Number(s.hours)], [t('pay_earned'), Number(T.earned)], [t('pay_fine'), Number(T.fine)], [t('pay_deductions'), Number(T.deductions)], [t('pay_due'), Number(T.due)], [t('pay_paid'), Number(T.paid)], [t('pay_remaining'), Number(T.remaining)]];

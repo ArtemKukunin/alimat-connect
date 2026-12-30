@@ -7,7 +7,7 @@
   function err(e) {
     const msg = (e && (e.message || e.error_description)) || String(e);
     if (msg.startsWith('RATE_LIMIT|')) return new AL.ApiError('RATE_LIMIT', msg.split('|')[1]);
-    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED', 'NEED_CONTACT', 'NEED_VACANCY', 'ONE_CURRENCY', 'TAKEN']
+    const code = ['TEST_OFF', 'MFA_REQUIRED', 'MFA_STALE', 'MFA_SUSPECT', 'NEEDS_MFA', 'FOUR_EYES', 'CHANGED', 'EXPORT_LIMIT', 'LOCKED', 'HIDDEN', 'REASON', 'NOT_ENABLED', 'TOO_MANY', 'PROTECTED', 'FORBIDDEN', 'BLOCKED', 'INVALID', 'INVITE_INVALID', 'ALREADY_VOTED', 'CLOSED', 'ALREADY_REGISTERED', 'NOT_FOUND', 'TOO_BIG', 'BAD_TYPE', 'NOT_EMPTY', 'DUPLICATE', 'CLAIMED', 'NEED_CONTACT', 'NEED_VACANCY', 'ONE_CURRENCY', 'TAKEN', 'OVERLAP', 'NEED_REASON']
       .find(c => msg.includes(c));
     return new AL.ApiError(code || 'ERROR', msg);
   }
@@ -327,6 +327,18 @@
       return true;
     },
     async touchSession() { return rpc('touch_session'); },
+    // ----- kadry: kolumny płacowe, umowy, L4 i urlop -----
+    async compList(pid) { return rpc('comp_list', { p_project: pid || null }); },
+    async compSave(p) { return rpc('comp_save', { p }); },
+    async compCopy(id, pid) { return rpc('comp_copy_to_project', { p_id: id, p_project: pid }); },
+    async compAdmins() { return rpc('comp_admins'); },
+    async compAdminSet(uid, on) { return rpc('comp_admin_set', { p_user: uid, p_on: !!on }); },
+    async compGrid(pid, month) { return rpc('comp_grid', { p_project: pid, p_month: month }); },
+    async compPreview(o) { return rpc('comp_preview', { p_user: o.user_id, p_component: o.component_id, p_from: o.date_from || null, p_to: o.date_to || null, p_qty: o.qty === '' || o.qty == null ? null : Number(o.qty), p_month: o.month || null }); },
+    async compEntrySave(p) { return rpc('comp_entry_save', { p }); },
+    async compEntryCancel(id, reason) { return rpc('comp_entry_cancel', { p_id: id, p_reason: reason }); },
+    async contractSet(uid, kind, hpd, from, note) { return rpc('contract_set', { p_user: uid, p_kind: kind, p_hpd: Number(hpd) || 8, p_from: from, p_note: note || null }); },
+    async contractHistory(uid) { return rpc('contract_history', { p_user: uid }); },
     // ----- partnerzy (pośrednicy) -----
     async partnerMe() { return rpc('partner_me'); },
     async partnerList() { return rpc('partner_list'); },

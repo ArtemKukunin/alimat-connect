@@ -380,6 +380,19 @@
         .map(a => ({ ...a, author_name: userName(a.author_id), read: S.reads.some(r => r.announcement_id === a.id && r.user_id === m.id) }))
         .sort((a, b) => b.created_at.localeCompare(a.created_at)));
     },
+    async compList() { const c = [{ id: 'c1', code: 'l4', name: 'L4 (zwolnienie lekarskie)', kind: 'l4', input: 'range', op: 'add', pct: { uop: 80, zlecenie: 0, b2b: 0, other: 0 }, reduction: 13.71, min_base: 4147.1, months: 12, visible_to_worker: true, active: true, sort: 10 },
+      { id: 'c2', code: 'urlop', name: 'Urlop wypoczynkowy', kind: 'urlop', input: 'range', op: 'add', pct: { uop: 100, zlecenie: 0, b2b: 0, other: 0 }, months: 3, visible_to_worker: true, active: true, sort: 20 },
+      { id: 'c3', code: 'premia', name: 'Premia', kind: 'manual', input: 'amount', op: 'add', pct: { uop: 100, zlecenie: 100, b2b: 100, other: 100 }, visible_to_worker: true, active: true, sort: 30 },
+      { id: 'c4', code: 'kara', name: 'Kara', kind: 'manual', input: 'amount', op: 'sub_due', pct: { uop: 100, zlecenie: 100, b2b: 100, other: 100 }, visible_to_worker: true, active: true, sort: 40 }];
+      return { can_edit: true, template: c, project: [], effective: c }; },
+    async compGrid(pid, m) { const l = await this.compList(); return { month: m, can_edit: true, columns: l.effective, rows: [
+      { id: 'u-ivan', name: 'Ivan Melnyk', employee_no: 'A-102', contract: { kind: 'uop', hpd: 8, from: '2026-01-01' }, hours: 152, rate: 31, entries: [{ id: 'e1', component_id: 'c1', code: 'l4', from: m.slice(0, 8) + '03', to: m.slice(0, 8) + '07', amount: 575.28, calc: { contract: 'uop', pct: 80, months: 3, avg: 5000, base: 4314.5, daily: 143.82, days: 5, amount: 575.28 } }, { id: 'e2', component_id: 'c3', code: 'premia', qty: 300, amount: 300 }] },
+      { id: 'u-raj', name: 'Rajesh Thapa', employee_no: 'A-117', contract: { kind: 'zlecenie', hpd: 8, from: '2026-03-01' }, hours: 176, rate: 30, entries: [{ id: 'e3', component_id: 'c4', code: 'kara', qty: 100, amount: 100, note: 'spóźnienie' }] },
+      { id: 'u-juan', name: 'Juan Pérez', employee_no: null, contract: null, hours: 120, rate: 30, entries: [] }] }; },
+    async compAdmins() { return []; },
+    async compPreview() { return { contract: 'uop', pct: 80, months: 3, avg: 5000, base: 4314.5, daily: 143.82, days: 5, amount: 575.28 }; },
+    async compEntrySave() { return ['x']; }, async compEntryCancel() {}, async compSave() { return 'x'; }, async compCopy() { return 'x'; }, async compAdminSet() {},
+    async contractSet() { return 'x'; }, async contractHistory() { return [{ kind: 'uop', hpd: 8, from: '2026-01-01', by: 'Olena' }]; },
     async partnerMe() { return { staff: false, fin: false, admin: false }; },
     async partnerList() { return []; }, async vacancyList() { return []; }, async candidateList() { return []; },
     async vacancyStats() { return { vacancies: [], partners: [] }; }, async partnerFinance() { return { accruals: [], payments: [] }; },
